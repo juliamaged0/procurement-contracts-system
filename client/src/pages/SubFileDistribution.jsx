@@ -426,7 +426,7 @@ export default function SubFileDistribution() {
               className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 text-white rounded-xl font-bold text-sm shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
             >
               {issuing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              {issuing ? 'جاري الإصدار...' : 'إصدار وتوزيع الملفات الفرعية ⚡'}
+              {issuing ? 'جاري الإصدار...' : 'إصدار وتوزيع الملفات الفرعية'}
             </button>
           </div>
         </div>

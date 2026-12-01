@@ -85,24 +85,19 @@ export default function Dashboard() {
     <div className="space-y-6" dir="rtl">
       
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-sky-800 via-sky-700 to-indigo-800 text-white rounded-3xl p-6 shadow-xl relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-black mb-1">
-              مرحباً بك في نظام الدورة المستندية للعقود والمشتريات
-            </h2>
-            <p className="text-sky-100 text-xs max-w-2xl leading-relaxed">
-              إدارة متكاملة ومؤمنة لكافة شاشات طلبات الاحتياج والاعتماد، الطرح وكراسة الشروط، فض المظاريف، والبت الفني والمالي بدقة متناهية.
-            </p>
-          </div>
-          <button
-            onClick={() => navigate('/needs-request')}
-            className="bg-white text-sky-900 hover:bg-sky-50 px-5 py-2.5 rounded-2xl font-black text-xs shadow-md flex items-center gap-2 shrink-0 transition-transform active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>تسجيل طلب احتياج جديد</span>
-          </button>
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-800">
+            لوحة المتابعة العامة
+          </h2>
         </div>
+        <button
+          onClick={() => navigate('/needs-request')}
+          className="bg-sky-600 hover:bg-sky-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-sm flex items-center gap-2 shrink-0 transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          <span>تسجيل طلب احتياج جديد</span>
+        </button>
       </div>
 
       {/* Quick Statistics Cards */}
@@ -336,14 +331,14 @@ export default function Dashboard() {
                             </button>
                           ) : isTendered ? (
                             <span className="text-xs text-sky-700 bg-sky-50 border border-sky-200 px-2 py-1 rounded-lg font-bold">
-                              تم الطرح ✓
+                              تم الطرح
                             </span>
                           ) : isApproved ? (
                             <Link
                               to={`/tenders?requestId=${req.RequestId}`}
                               className="bg-sky-600 hover:bg-sky-700 text-white text-xs px-3 py-1 rounded-lg font-bold inline-flex items-center gap-1 shadow-sm transition-all"
                             >
-                              <span>طرح ⚡</span>
+                              <span>طرح</span>
                             </Link>
                           ) : (
                             <span className="text-xs text-slate-400 bg-slate-50 px-2 py-1 rounded-lg font-medium">

@@ -576,7 +576,7 @@ export default function Tenders() {
       criteriaList: JSON.parse(JSON.stringify(src.criteriaList || []))
     }));
     setItems(updated);
-    alert('تم تطبيق معايير التقييم الفني وجدول النقاط للبند المحدد على كافة بنود العملية بنجاح ✓');
+    alert('تم تطبيق معايير التقييم الفني على كافة بنود العملية بنجاح');
   };
 
   // Invited Vendors Handlers
@@ -679,7 +679,7 @@ export default function Tenders() {
     }
 
     setInvitedVendors([...invitedVendors, ...newAdditions]);
-    alert(`تم استدعاء ${newAdditions.length} شركات معتمدة مطابقة للتخصص وإضافتها للقائمة بنجاح ✓`);
+    alert(`تم استدعاء ${newAdditions.length} شركات معتمدة وإضافتها للقائمة بنجاح`);
   };
 
   const handleSubmitTender = async (e) => {
@@ -855,11 +855,8 @@ export default function Tenders() {
         <div>
           <h2 className="text-xl font-black text-slate-800 flex items-center gap-2">
             <FileSpreadsheet className="w-6 h-6 text-sky-600" />
-            <span>شاشة الطرح وكراسة الشروط والمواصفات الشاملة (Tendering Master)</span>
+            <span>شاشة الطرح وكراسة الشروط</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            إعداد وطرح العمليات، تحديد شروط ودرجات كل خيار في البنود (بلد المنشأ، الضمان...)، وإدارة النصاب القانوني للمدعوين
-          </p>
         </div>
 
         {/* Notifications Panel Trigger */}
@@ -914,7 +911,7 @@ export default function Tenders() {
                         {req.EstimatedValue ? `${Number(req.EstimatedValue).toLocaleString()} ج.م` : ''}
                       </span>
                       <span className="text-emerald-700 text-[10px] bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-bold mr-auto">
-                        معتمد من السلطة ✓
+                        معتمد من السلطة
                       </span>
                     </div>
                   </button>
@@ -937,7 +934,6 @@ export default function Tenders() {
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <h3 className="font-black text-slate-800 text-base">إعداد وطرح العملية وكراسة الشروط</h3>
-                  <p className="text-xs text-slate-500">تم تنظيم البيانات في تبويبات واضحة لتفادي التداخل وتسهيل العمل</p>
                 </div>
                 <span className="text-xs bg-sky-100 text-sky-800 px-3 py-1 rounded-xl font-mono font-bold">
                   العام المالي {fiscalYear}
@@ -957,7 +953,7 @@ export default function Tenders() {
                   <option value="">-- اضغط هنا لاستدعاء طلب احتياج وتسميع بياناته وبنوده آلياً --</option>
                   {needsRequests.map((req) => (
                     <option key={req.RequestId} value={req.RequestId}>
-                      [{req.OperationType}] {req.OperationName} ({Number(req.EstimatedValue || 0).toLocaleString()} ج.م - {req.RequestingDepartment}) {req.WorkflowStatus === 'معتمد' ? '✓ معتمد' : ''}
+                      [{req.OperationType}] {req.OperationName} ({Number(req.EstimatedValue || 0).toLocaleString()} ج.م - {req.RequestingDepartment}) {req.WorkflowStatus === 'معتمد' ? 'معتمد' : ''}
                     </option>
                   ))}
                 </select>
@@ -1196,7 +1192,7 @@ export default function Tenders() {
                             onChange={(e) => setFinancialApprovalObtained(e.target.checked)}
                             className="rounded text-emerald-600 focus:ring-emerald-500"
                           />
-                          <span className="font-bold text-slate-800">مستوفاة ومؤشر عليها بالمذكرة الورقية ✓</span>
+                          <span className="font-bold text-slate-800">مستوفاة ومؤشر عليها بالمذكرة</span>
                         </label>
                       </div>
 
@@ -1252,7 +1248,7 @@ export default function Tenders() {
                       </select>
                       {isLimitedMethod && (
                         <p className="text-[11px] text-amber-700 font-bold mt-1">
-                          ⚡ تم تفعيل تبويب "الشركات المدعوة والنصاب" بالأعلى لإدارة الموردين طبقاً للقانون 182.
+                          تم تفعيل تبويب "الشركات المدعوة والنصاب" بالأعلى لإدارة الموردين.
                         </p>
                       )}
                     </div>
@@ -1340,8 +1336,7 @@ export default function Tenders() {
                       <div className="flex items-center gap-2">
                         <FileText className="w-5 h-5 text-sky-600" />
                         <div>
-                          <span className="text-xs font-black text-slate-800">مستند كراسة الشروط والمواصفات (Document File)</span>
-                          <p className="text-[11px] text-slate-500">ارفع ملف كراسة الشروط المعتمد (PDF أو Word) لتحميله وطباعته لاحقاً</p>
+                          <span className="text-xs font-black text-slate-800">مستند كراسة الشروط والمواصفات</span>
                         </div>
                       </div>
                       <span className="text-[10px] bg-sky-100 text-sky-800 font-mono px-2 py-0.5 rounded font-bold">
@@ -1471,17 +1466,11 @@ export default function Tenders() {
                             id="allow-split-chk"
                           />
                           <label htmlFor="allow-split-chk" className="font-bold text-emerald-800 cursor-pointer">
-                            السماح بترسية كل بند لمورد مختلف ✓
+                            السماح بترسية كل بند لمورد مختلف
                           </label>
                         </div>
                       </div>
                     </div>
-
-                    {evaluationMethod === 'نظام نقاط' && (
-                      <div className="p-3 bg-purple-50/70 border border-purple-200 rounded-xl text-purple-900 text-[11px] leading-relaxed">
-                        <span className="font-bold">ملاحظة تنظيمية لنظام النقاط:</span> يمكنك تحديد شروط ودرجات كل خيار فرعي داخل كل بند (مثلاً: إذا كان بلد المنشأ أوروبي يأخذ 30 درجة، وإذا كان ألماني 20، وإذا كان أمريكي 10 درجات...) وستظهر تفصيلاً بكراسة الشروط الرسمية.
-                      </div>
-                    )}
                   </div>
 
                   {/* Items List Header */}
@@ -1805,7 +1794,7 @@ export default function Tenders() {
                                     onChange={(e) => handleItemChange(idx, 'allowSplit', e.target.checked)}
                                     className="rounded text-emerald-600 focus:ring-emerald-500"
                                   />
-                                  <span className="font-bold text-emerald-800">يقبل هذا البند التجزئة والترسية المنفصلة لمورد مختلف ✓</span>
+                                  <span className="font-bold text-emerald-800">يقبل هذا البند التجزئة والترسية المنفصلة لمورد مختلف</span>
                                 </label>
                               </div>
 
@@ -1873,7 +1862,7 @@ export default function Tenders() {
                       <div>
                         <span className="font-black text-sm">النصاب القانوني مستوفٍ ومكتمل ({invitedVendors.length} شركات مدعوة):</span>
                         <p className="text-[11px] text-emerald-800 mt-0.5">
-                          تم توجيه الدعوة لعدد قانوني كافٍ يحقق المنافسة المطلوبة طبقاً لأحكام القانون 182 ولائحته التنفيذية ✓
+                          تم توجيه الدعوة لعدد قانوني كافٍ يحقق المنافسة المطلوبة طبقاً لأحكام القانون.
                         </p>
                       </div>
                     </div>
@@ -2139,7 +2128,7 @@ export default function Tenders() {
                 <div className="flex justify-between text-slate-400 pt-1 border-t border-slate-700">
                   <span>الشركات المدعوة:</span>
                   <span className={`font-mono font-bold ${invitedVendors.length >= 3 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {invitedVendors.length} شركات {invitedVendors.length >= 3 ? '✓' : '(أقل من 3)'}
+                    {invitedVendors.length} شركات {invitedVendors.length >= 3 ? '(مكتمل)' : '(أقل من 3)'}
                   </span>
                 </div>
               )}
@@ -2164,7 +2153,6 @@ export default function Tenders() {
         <div className="p-5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <div>
             <h3 className="font-black text-slate-800 text-base">سجل العمليات المطروحة ومستندات كراسة الشروط</h3>
-            <p className="text-xs text-slate-500">تحميل وطباعة كراسة الشروط الرسمية، فحص عدد العطاءات والمدعوين، أو رفع واستبدال المستندات المرفقة</p>
           </div>
           <span className="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
             {tenders.length} عملية مطروحة
@@ -2397,7 +2385,7 @@ export default function Tenders() {
                     <span className="font-bold">موقف التجزئة والترسية: </span>
                     <span className="font-black text-emerald-800">
                       {selectedTenderForBooklet.AllowSplitAwarding
-                        ? 'تقبل التجزئة والترسية لكل بند لمورد مختلف ✓'
+                        ? 'تقبل التجزئة والترسية لكل بند لمورد مختلف'
                         : 'صفقة واحدة لا تقبل التجزئة'}
                     </span>
                   </div>
@@ -2512,7 +2500,7 @@ export default function Tenders() {
                             <td className="p-2 border text-[11px] text-slate-600">
                               <div>{it.Notes || 'طبقاً للمواصفات'}</div>
                               {it.AllowSplit !== 0 && selectedTenderForBooklet.AllowSplitAwarding ? (
-                                <div className="text-emerald-700 font-bold mt-1">يقبل التجزئة ✓</div>
+                                <div className="text-emerald-700 font-bold mt-1">يقبل التجزئة</div>
                               ) : (
                                 <div className="text-slate-400 mt-1">صفقة واحدة</div>
                               )}

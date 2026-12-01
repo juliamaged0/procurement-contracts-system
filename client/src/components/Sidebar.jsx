@@ -23,21 +23,21 @@ export default function Sidebar() {
   const { user } = useAuth();
 
   const workflowItems = [
-    { to: '/needs-request', label: 'طلب الاحتياج والاعتماد الشامل', icon: ClipboardList, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
+    { to: '/needs-request', label: 'طلب الاحتياج والاعتماد', icon: ClipboardList, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
   ];
 
   const mainNavItems = [
-    { to: '/', label: 'لوحة التحكم والمتابعة', icon: LayoutDashboard, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
-    { to: '/tenders', label: '1. شاشة الطرح وكراسة الشروط', icon: FileSpreadsheet, roles: ['Admin', 'TenderOfficer'] },
-    { to: '/envelope-opening', label: '2. فض المظاريف والتفريغ', icon: FolderOpen, roles: ['Admin', 'CommitteeMember'] },
-    { to: '/evaluation', label: '3. شاشة البت والتقييم', icon: CheckCircle2, roles: ['Admin', 'CommitteeMember'] },
-    { to: '/awarding', label: '4. شاشة الإسناد وإذن التوجيه', icon: FileCheck, roles: ['Admin', 'FinancialAuditor'] },
-    { to: '/vendors', label: '5. قيد الموردين وسجل الشطب', icon: Users, roles: ['Admin', 'VendorManager'] },
-    { to: '/sub-files', label: '6. أرشفة وتوزيع الملفات الفرعية', icon: FolderArchive, roles: ['Admin', 'TenderOfficer', 'FinancialAuditor'] },
-    { to: '/reports', label: '7. النماذج والتقارير الرسمية', icon: Printer, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
-    { to: '/archive', label: '8. الأرشيف وسلة المحذوفات', icon: Archive, roles: ['Admin', 'Auditor'] },
-    { to: '/audit-trail', label: '9. سجل الرقابة والنشاط الأمني', icon: ShieldCheck, roles: ['Admin', 'Auditor'] },
-    { to: '/users', label: '10. إدارة المستخدمين والصلاحيات', icon: UserCog, roles: ['Admin'] },
+    { to: '/', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
+    { to: '/tenders', label: 'الطرح وكراسة الشروط', icon: FileSpreadsheet, roles: ['Admin', 'TenderOfficer'] },
+    { to: '/envelope-opening', label: 'فض المظاريف والتفريغ', icon: FolderOpen, roles: ['Admin', 'CommitteeMember'] },
+    { to: '/evaluation', label: 'البت الفني والمالي', icon: CheckCircle2, roles: ['Admin', 'CommitteeMember'] },
+    { to: '/awarding', label: 'أوامر الإسناد والترسية', icon: FileCheck, roles: ['Admin', 'FinancialAuditor'] },
+    { to: '/vendors', label: 'سجل الموردين والمقاولين', icon: Users, roles: ['Admin', 'VendorManager'] },
+    { to: '/sub-files', label: 'توزيع وأرشفة الملفات', icon: FolderArchive, roles: ['Admin', 'TenderOfficer', 'FinancialAuditor'] },
+    { to: '/reports', label: 'النماذج والتقارير الرسمية', icon: Printer, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
+    { to: '/archive', label: 'الأرشيف وسلة المحذوفات', icon: Archive, roles: ['Admin', 'Auditor'] },
+    { to: '/audit-trail', label: 'سجل النشاط والرقابة', icon: ShieldCheck, roles: ['Admin', 'Auditor'] },
+    { to: '/users', label: 'إدارة المستخدمين والصلاحيات', icon: UserCog, roles: ['Admin'] },
   ];
 
   const filterByRole = (items) => {
@@ -83,7 +83,7 @@ export default function Sidebar() {
           <>
             <div className="pt-3 pb-1 px-1">
               <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></div>
+                <div className="w-1.5 h-1.5 rounded-full bg-indigo-400"></div>
                 دورة الطلب والاعتماد
               </div>
             </div>
@@ -116,26 +116,6 @@ export default function Sidebar() {
           );
         })}
       </nav>
-
-      {/* Legend Footer */}
-      <div className="p-4 border-t border-slate-800 bg-slate-950/40 text-xs space-y-2">
-        <div className="font-bold text-slate-300 mb-1 flex items-center gap-1.5 text-[11px]">
-          <AlertOctagon className="w-3.5 h-3.5 text-sky-400" />
-          <span>حالة قيد الشركات المتقدمة:</span>
-        </div>
-        <div className="flex items-center gap-2 text-emerald-400 text-[11px]">
-          <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-          <span>أخضر: شركة مسجلة وقائمة</span>
-        </div>
-        <div className="flex items-center gap-2 text-amber-400 text-[11px]">
-          <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-          <span>أصفر: سابقة أعمال (غير مسجلة)</span>
-        </div>
-        <div className="flex items-center gap-2 text-rose-400 text-[11px] font-semibold">
-          <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-          <span>أحمر: مشطوبة وممنوعة</span>
-        </div>
-      </div>
 
     </aside>
   );

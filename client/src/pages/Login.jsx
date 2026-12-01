@@ -138,7 +138,7 @@ export default function Login() {
                   <span>جاري التحقق...</span>
                 ) : (
                   <>
-                    <span>دخول النظام الآمن</span>
+                    <span>تسجيل الدخول</span>
                     <ArrowRight className="w-4 h-4 rotate-180" />
                   </>
                 )}
@@ -149,7 +149,7 @@ export default function Login() {
           <div className="pt-6 mt-6 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
             <span className="flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>نظام مشفر ومراقب أمنياً (RBAC + Audit)</span>
+              <span>نظام الدورة المستندية للعقود والمشتريات</span>
             </span>
             <span className="font-mono font-bold text-slate-400">v2.0</span>
           </div>

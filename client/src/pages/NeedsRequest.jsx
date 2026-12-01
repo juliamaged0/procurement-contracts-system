@@ -393,7 +393,7 @@ export default function NeedsRequest() {
       itemCriteria: src.itemCriteria,
       allowSplit: src.allowSplit
     })));
-    alert('تم تطبيق معايير وشروط البند رقم ' + (sourceIndex + 1) + ' على جميع بنود العملية بنجاح ✓');
+    alert('تم تطبيق معايير وشروط البند رقم ' + (sourceIndex + 1) + ' على جميع بنود العملية بنجاح');
   };
 
   const handleSumItemsToEstimatedValue = () => {
@@ -449,7 +449,7 @@ export default function NeedsRequest() {
     try {
       if (editingRequestId) {
         await axios.put(`/api/needs-requests/${editingRequestId}/comprehensive`, payload);
-        alert('تم حفظ وتحديث طلب الاحتياج بنجاح! ✓');
+        alert('تم حفظ وتحديث طلب الاحتياج بنجاح');
         setSuccessMessage('تم تحديث طلب الاحتياج بنجاح!');
       } else {
         const res = await axios.post('/api/needs-requests/submit', payload);
@@ -676,46 +676,41 @@ export default function NeedsRequest() {
   return (
     <div className="space-y-6" dir="rtl">
       {/* Top Header */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 rounded-3xl shadow-xl border border-slate-800 flex items-center justify-between flex-wrap gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-600/40 border border-indigo-400/30 flex items-center justify-center shadow-lg shadow-indigo-600/20">
-              <ClipboardList className="w-6 h-6 text-indigo-300" />
-            </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-black">طلب الاحتياج والاعتماد الشامل</h1>
-              <p className="text-xs text-indigo-200/80">
-                تسجيل بيانات الاحتياج، نظام التقييم الفني (نقاط / مطابق)، المراجعة المالية، وتوثيق الموافقات الورقية واعتماد السلطة
-              </p>
-            </div>
+      <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm flex items-center justify-between flex-wrap gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+            <ClipboardList className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-800">طلب الاحتياج والاعتماد</h1>
           </div>
         </div>
 
         {/* Tab switchers */}
-        <div className="flex items-center bg-slate-800/80 p-1.5 rounded-2xl border border-slate-700">
+        <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
           <button
             type="button"
             onClick={() => setActiveTab('form')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               activeTab === 'form'
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
-                : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                ? 'bg-white text-indigo-700 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Plus className="w-4 h-4" />
-            <span>{editingRequestId ? `تعديل طلب رقم #${editingRequestId}` : 'تسجيل طلب متكامل'}</span>
+            <span>{editingRequestId ? `تعديل طلب #${editingRequestId}` : 'تسجيل طلب جديد'}</span>
           </button>
           <button
             type="button"
             onClick={() => { setActiveTab('list'); fetchRequests(); }}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               activeTab === 'list'
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
-                : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                ? 'bg-white text-indigo-700 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Eye className="w-4 h-4" />
-            <span>سجل ومتابعة الطلبات ({requestsList.length})</span>
+            <span>سجل الطلبات ({requestsList.length})</span>
           </button>
         </div>
       </div>
@@ -749,28 +744,19 @@ export default function NeedsRequest() {
 
           {/* Stepper Banner */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="bg-white border-2 border-indigo-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shrink-0">1</div>
-              <div>
-                <div className="text-xs font-bold text-slate-800">القسم الأول: بيانات الاحتياج والتقييم الفني</div>
-                <div className="text-[11px] text-slate-500">اسم العملية، نظام التقييم (نقاط/مطابق)، وقابلية التجزئة</div>
-              </div>
+            <div className="bg-white border-2 border-indigo-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shrink-0">1</div>
+              <div className="text-xs font-bold text-slate-800">بيانات الاحتياج والتقييم الفني</div>
             </div>
 
-            <div className="bg-white border-2 border-emerald-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-sm shrink-0">2</div>
-              <div>
-                <div className="text-xs font-bold text-slate-800">القسم الثاني: البيانات والمراجعة المالية</div>
-                <div className="text-[11px] text-slate-500">طريقة الطرح، القيمة، وجدول البنود مع شروط ومعايير كل بند</div>
-              </div>
+            <div className="bg-white border-2 border-emerald-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-sm shrink-0">2</div>
+              <div className="text-xs font-bold text-slate-800">البيانات والمراجعة المالية</div>
             </div>
 
-            <div className="bg-white border-2 border-purple-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-black text-sm shrink-0">3</div>
-              <div>
-                <div className="text-xs font-bold text-slate-800">القسم الثالث: الموافقات الورقية والاعتماد</div>
-                <div className="text-[11px] text-slate-500">توثيق أخذ الموافقة المالية واعتماد السلطة المختصة</div>
-              </div>
+            <div className="bg-white border-2 border-purple-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center font-black text-sm shrink-0">3</div>
+              <div className="text-xs font-bold text-slate-800">الموافقات الورقية والاعتماد</div>
             </div>
           </div>
 
@@ -784,11 +770,7 @@ export default function NeedsRequest() {
                   <ClipboardList className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="bg-indigo-100 text-indigo-800 text-[10px] font-black px-2 py-0.5 rounded-full">القسم الأول</span>
-                    <h2 className="text-base font-black text-slate-800">بيانات طلب الاحتياج ونظام التقييم الفني</h2>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">البيانات الإدارية العامة، نظام التقييم الفني المطلوب (نقاط / مطابق)، وقابلية التجزئة</p>
+                  <h2 className="text-base font-black text-slate-800">بيانات طلب الاحتياج ونظام التقييم الفني</h2>
                 </div>
               </div>
             </div>
@@ -932,17 +914,11 @@ export default function NeedsRequest() {
 
               {/* TECHNICAL EVALUATION SYSTEM (Pass/Fail vs Points) */}
               <div className="p-4 bg-indigo-50/60 border-2 border-indigo-200 rounded-2xl space-y-4">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <Award className="w-5 h-5 text-indigo-700" />
-                    <div>
-                      <span className="text-xs font-black text-indigo-900">نظام التقييم الفني المعتمد للعملية</span>
-                      <p className="text-[11px] text-indigo-700/80">حدد ما إذا كان البت الفني بنظام النقاط والدرجات أو تقرير فني (مطابق / غير مطابق)</p>
-                    </div>
+                <div className="flex items-center gap-2">
+                  <Award className="w-5 h-5 text-indigo-700" />
+                  <div>
+                    <span className="text-xs font-black text-indigo-900">نظام التقييم الفني المعتمد للعملية</span>
                   </div>
-                  <span className="text-[10px] bg-indigo-200 text-indigo-900 px-2.5 py-0.5 rounded-full font-bold">
-                    قانون 182 ولائحته
-                  </span>
                 </div>
 
                 {/* 2 Main Evaluation System Choices */}
@@ -950,44 +926,38 @@ export default function NeedsRequest() {
                   <button
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, technicalEvaluationMethod: 'مطابق أو غير مطابق' }))}
-                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-start gap-3 ${
+                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-center gap-3 ${
                       formData.technicalEvaluationMethod === 'مطابق أو غير مطابق'
                         ? 'bg-white border-indigo-600 shadow-md ring-2 ring-indigo-500/20'
                         : 'bg-white/60 border-slate-200 hover:border-indigo-300 text-slate-600'
                     }`}
                   >
-                    <div className={`w-5 h-5 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0 ${
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
                       formData.technicalEvaluationMethod === 'مطابق أو غير مطابق' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300'
                     }`}>
                       {formData.technicalEvaluationMethod === 'مطابق أو غير مطابق' && <Check className="w-3 h-3 font-bold" />}
                     </div>
                     <div>
-                      <div className="text-xs font-black text-slate-900">1. تقرير فني (مطابق أو غير مطابق للمواصفات)</div>
-                      <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                        يتم فحص العطاءات وقبول المطابق للشروط والمواصفات الفنية واستبعاد غير المطابق، والترسية على الأقل سعراً من المقبولين.
-                      </p>
+                      <div className="text-xs font-black text-slate-900">1. تقرير فني (مطابق أو غير مطابق)</div>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, technicalEvaluationMethod: 'نظام نقاط' }))}
-                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-start gap-3 ${
+                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-center gap-3 ${
                       formData.technicalEvaluationMethod === 'نظام نقاط'
                         ? 'bg-white border-indigo-600 shadow-md ring-2 ring-indigo-500/20'
                         : 'bg-white/60 border-slate-200 hover:border-indigo-300 text-slate-600'
                     }`}
                   >
-                    <div className={`w-5 h-5 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0 ${
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
                       formData.technicalEvaluationMethod === 'نظام نقاط' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300'
                     }`}>
                       {formData.technicalEvaluationMethod === 'نظام نقاط' && <Check className="w-3 h-3 font-bold" />}
                     </div>
                     <div>
-                      <div className="text-xs font-black text-slate-900">2. نظام النقاط الفنية (درجات ومعايير تقييم)</div>
-                      <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                        يتم وضع درجات ومعايير محددة لكل بند وللعملية ككل، ويشترط اجتياز الحد الأدنى لدرجات القبول الفني لفتح المظروف المالي.
-                      </p>
+                      <div className="text-xs font-black text-slate-900">2. نظام النقاط الفنية (درجات ومعايير)</div>
                     </div>
                   </button>
                 </div>
@@ -1065,7 +1035,7 @@ export default function NeedsRequest() {
                           <div className="text-xs font-bold text-slate-800 flex items-center gap-2">
                             <span>{formData.specsFileName}</span>
                             <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md font-mono">
-                              مرفق ✓
+                              تم الإرفاق
                             </span>
                           </div>
                           <p className="text-[10px] text-slate-400 mt-0.5">
@@ -1104,9 +1074,6 @@ export default function NeedsRequest() {
                       <span className="text-xs font-bold text-slate-700">
                         انقر هنا أو اسحب ملف المواصفات الفنية الكاملة (PDF / Word / صور)
                       </span>
-                      <p className="text-[11px] text-slate-400 mt-1">
-                        إرفاق مقايسة الأعمال أو كراسة المواصفات القياسية المفصلة
-                      </p>
                       <input
                         type="file"
                         accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
@@ -1144,7 +1111,6 @@ export default function NeedsRequest() {
                   />
                   <div>
                     <span className="text-xs font-black text-slate-800">هل تتطلب العملية تقديم عينات فنية للاختبار والمعاينة؟</span>
-                    <p className="text-[11px] text-slate-500">تقديم نموذج عينة لاختباره بالمعامل كشرط للقبول الفني</p>
                   </div>
                 </label>
 
@@ -1221,11 +1187,7 @@ export default function NeedsRequest() {
                   <DollarSign className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2 py-0.5 rounded-full">القسم الثاني</span>
-                    <h2 className="text-base font-black text-slate-800">البيانات والمراجعة المالية وبنود العملية</h2>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">طريقة الطرح، القيمة، وجدول البنود مع شروط ومعايير التقييم الفني لكل بند</p>
+                  <h2 className="text-base font-black text-slate-800">البيانات والمراجعة المالية وبنود العملية</h2>
                 </div>
               </div>
 
@@ -1328,7 +1290,7 @@ export default function NeedsRequest() {
                         className="text-[10px] text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded font-bold transition-colors"
                         title="احتساب نسبة 1.5% تلقائياً من القيمة التقديرية طبقاً للمادة 35 من قانون 182"
                       >
-                        احتساب 1.5% ⚡
+                        احتساب 1.5%
                       </button>
                     )}
                   </div>
@@ -1380,7 +1342,7 @@ export default function NeedsRequest() {
                       title="حساب سعر الكراسة آلياً طبقاً لفئات المادة 23 من قانون 182"
                     >
                       <Calculator className="w-3 h-3" />
-                      <span>حساب تلقائي ⚡</span>
+                      <span>حساب تلقائي</span>
                     </button>
                   </div>
                   <input
@@ -1392,9 +1354,6 @@ export default function NeedsRequest() {
                     placeholder="مثال: 500 أو 1000"
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none bg-white"
                   />
-                  <p className="text-[10px] text-slate-400">
-                    يحدد ثمن الكراسة بما يغطي التكلفة الفعلية لطباعتها وإعدادها
-                  </p>
                 </div>
 
                 {formData.operationType === 'تعاقدات' && (
@@ -1419,13 +1378,8 @@ export default function NeedsRequest() {
                     <Layers className="w-5 h-5 text-emerald-600" />
                     <div>
                       <span className="text-xs font-black text-slate-800">
-                        جدول بنود وكميات العملية وشروط ومعايير تقييم كل بند
+                        جدول بنود وكميات العملية
                       </span>
-                      <p className="text-[11px] text-slate-500">
-                        {isPointsSystem
-                          ? 'نظام نقاط: حدد مواصفات البند الفنية والدرجات ومعايير التقييم الخاصة بكل بند'
-                          : 'تقرير فني: حدد مواصفات واشتراطات كل بند للتحقق من المطابقة الفنية'}
-                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1435,7 +1389,7 @@ export default function NeedsRequest() {
                       className="text-xs bg-emerald-100 text-emerald-800 hover:bg-emerald-200 px-3 py-1.5 rounded-xl font-bold transition-colors"
                       title="تجميع إجمالي أسعار البنود وتحديث القيمة التقديرية للعملية"
                     >
-                      حساب الإجمالي للقيمة التقديرية ⚡
+                      احتساب الإجمالي
                     </button>
                     <button
                       type="button"
@@ -1538,7 +1492,7 @@ export default function NeedsRequest() {
 
                             {formData.allowSplitAwarding && (
                               <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md font-bold">
-                                يقبل الترسية المستقلة لمورد منفصل ✓
+                                يقبل الترسية المستقلة لمورد منفصل
                               </span>
                             )}
                           </div>
@@ -1623,7 +1577,7 @@ export default function NeedsRequest() {
                                   onClick={() => handleApplyCriteriaToAll(idx)}
                                   className="text-[10px] font-bold text-indigo-700 hover:text-indigo-900 bg-white border border-indigo-200 px-2.5 py-1 rounded-lg transition-colors mr-auto"
                                 >
-                                  تطبيق معايير هذا البند على جميع البنود ⚡
+                                  تطبيق المعايير على جميع البنود
                                 </button>
                               )}
                             </div>
@@ -1659,11 +1613,7 @@ export default function NeedsRequest() {
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="bg-purple-100 text-purple-800 text-[10px] font-black px-2 py-0.5 rounded-full">القسم الثالث</span>
-                    <h2 className="text-base font-black text-slate-800">الموافقات الورقية واعتماد السلطة المختصة</h2>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">تسجيل حالة أخذ الموافقة المالية الورقية والقرار النهائي للسلطة المختصة</p>
+                  <h2 className="text-base font-black text-slate-800">الموافقات الورقية واعتماد السلطة المختصة</h2>
                 </div>
               </div>
             </div>
@@ -1678,7 +1628,7 @@ export default function NeedsRequest() {
                     <span className="text-xs font-black text-slate-800">أولاً: تسجيل موقف الإدارة المالية (تأشيرة الموازنة) *</span>
                   </div>
                   <span className="text-[11px] text-purple-800 bg-purple-100 font-bold px-2.5 py-1 rounded-lg">
-                    {formData.financialStatus === 'APPROVED' ? 'الحالة: معتمد مالياً ✓' : formData.financialStatus === 'REJECTED' ? 'الحالة: غير معتمد ✕' : 'الحالة: قيد المراجعة ⏳'}
+                    {formData.financialStatus === 'APPROVED' ? 'الحالة: معتمد مالياً' : formData.financialStatus === 'REJECTED' ? 'الحالة: غير معتمد' : 'الحالة: قيد المراجعة'}
                   </span>
                 </div>
 
@@ -1688,63 +1638,48 @@ export default function NeedsRequest() {
                   <button
                     type="button"
                     onClick={() => handleFinancialStatusSelect('APPROVED')}
-                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex flex-col justify-between gap-2 ${
+                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-center justify-between ${
                       formData.financialStatus === 'APPROVED'
                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-600/20 ring-2 ring-emerald-500/30'
                         : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="font-black text-xs">معتمد مالياً ✓</span>
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center ${formData.financialStatus === 'APPROVED' ? 'bg-white text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
-                        <Check className="w-3 h-3 font-black" />
-                      </div>
+                    <span className="font-black text-xs">معتمد مالياً</span>
+                    <div className={`w-5 h-5 rounded-full flex items-center justify-center ${formData.financialStatus === 'APPROVED' ? 'bg-white text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
+                      <Check className="w-3 h-3 font-black" />
                     </div>
-                    <p className={`text-[11px] leading-relaxed ${formData.financialStatus === 'APPROVED' ? 'text-emerald-100' : 'text-slate-500'}`}>
-                      تمت الموافقة وتأشيرة الموازنة وحجز الاعتماد المالي للعملية.
-                    </p>
                   </button>
 
                   {/* Option 2: Pending */}
                   <button
                     type="button"
                     onClick={() => handleFinancialStatusSelect('PENDING')}
-                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex flex-col justify-between gap-2 ${
+                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-center justify-between ${
                       formData.financialStatus === 'PENDING'
                         ? 'bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20 ring-2 ring-amber-500/30'
                         : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="font-black text-xs">قيد المراجعة المالية</span>
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center ${formData.financialStatus === 'PENDING' ? 'bg-white text-amber-600' : 'bg-slate-100 text-slate-400'}`}>
-                        <Clock className="w-3 h-3" />
-                      </div>
+                    <span className="font-black text-xs">قيد المراجعة المالية</span>
+                    <div className={`w-5 h-5 rounded-full flex items-center justify-center ${formData.financialStatus === 'PENDING' ? 'bg-white text-amber-600' : 'bg-slate-100 text-slate-400'}`}>
+                      <Clock className="w-3 h-3" />
                     </div>
-                    <p className={`text-[11px] leading-relaxed ${formData.financialStatus === 'PENDING' ? 'text-amber-100' : 'text-slate-500'}`}>
-                      الطلب معلق قيد التدقيق المالي لحين التحقق من توفر الاعتماد.
-                    </p>
                   </button>
 
                   {/* Option 3: Rejected */}
                   <button
                     type="button"
                     onClick={() => handleFinancialStatusSelect('REJECTED')}
-                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex flex-col justify-between gap-2 ${
+                    className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-center justify-between ${
                       formData.financialStatus === 'REJECTED'
                         ? 'bg-rose-600 text-white border-rose-600 shadow-md shadow-rose-600/20 ring-2 ring-rose-500/30'
                         : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="font-black text-xs">غير معتمد / اعتذار</span>
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center ${formData.financialStatus === 'REJECTED' ? 'bg-white text-rose-600' : 'bg-slate-100 text-slate-400'}`}>
-                        <X className="w-3 h-3 font-black" />
-                      </div>
+                    <span className="font-black text-xs">غير معتمد / اعتذار</span>
+                    <div className={`w-5 h-5 rounded-full flex items-center justify-center ${formData.financialStatus === 'REJECTED' ? 'bg-white text-rose-600' : 'bg-slate-100 text-slate-400'}`}>
+                      <X className="w-3 h-3 font-black" />
                     </div>
-                    <p className={`text-[11px] leading-relaxed ${formData.financialStatus === 'REJECTED' ? 'text-rose-100' : 'text-slate-500'}`}>
-                      اعتذار لعدم توفر اعتماد مالي بالموازنة المخصصة لهذا العام.
-                    </p>
                   </button>
                 </div>
 
@@ -1964,7 +1899,6 @@ export default function NeedsRequest() {
           <div className="flex items-center justify-between flex-wrap gap-4 border-b pb-4">
             <div>
               <h2 className="text-lg font-black text-slate-800">سجل ومتابعة طلبات الاحتياج</h2>
-              <p className="text-xs text-slate-500">استعراض كافة الطلبات المقدمة ومتابعة التقييم الفني، الموافقات المالية واعتماد السلطة</p>
             </div>
 
             <div className="flex items-center gap-3">
@@ -2144,15 +2078,15 @@ export default function NeedsRequest() {
                         <td className="p-3">
                           {isTendered ? (
                             <span className="text-xs text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded font-bold">
-                              تم الطرح ✓
+                              تم الطرح
                             </span>
                           ) : isRejected ? (
                             <span className="text-[10px] text-rose-600 font-bold bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                              غير قابل للطرح 🚫
+                              غير قابل للطرح
                             </span>
                           ) : isApproved ? (
                             <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                              جاهز للطرح ⚡
+                              جاهز للطرح
                             </span>
                           ) : (
                             <span className="text-[10px] text-slate-400">معلق</span>
@@ -2177,7 +2111,7 @@ export default function NeedsRequest() {
                                 className="px-2.5 py-1 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold text-xs shadow-sm transition-all"
                                 title="الانتقال لشاشة الطرح وتوليد العملية"
                               >
-                                طرح ⚡
+                                طرح
                               </button>
                             )}
 

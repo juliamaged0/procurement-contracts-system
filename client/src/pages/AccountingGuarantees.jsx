@@ -397,7 +397,7 @@ export default function AccountingGuarantees() {
                         className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-xl font-bold text-sm shadow-lg disabled:opacity-50 transition-all active:scale-95"
                       >
                         {processing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Banknote className="w-4 h-4" />}
-                        {processing ? 'جاري المعالجة...' : 'تنفيذ رد التأمين وإنشاء القيود ⚡'}
+                        {processing ? 'جاري المعالجة...' : 'تنفيذ رد التأمين وإنشاء القيود'}
                       </button>
                     </div>
                   )}
@@ -495,7 +495,7 @@ export default function AccountingGuarantees() {
                   className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-bold text-sm shadow-lg disabled:opacity-50 transition-all active:scale-95"
                 >
                   {processing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                  {processing ? 'جاري المعالجة...' : 'تأكيد التحويل لتأمين نهائي + رد التأمين للخاسرين ⚡'}
+                  {processing ? 'جاري المعالجة...' : 'تأكيد التحويل لتأمين نهائي ورد التأمين للخاسرين'}
                 </button>
               </div>
             </div>

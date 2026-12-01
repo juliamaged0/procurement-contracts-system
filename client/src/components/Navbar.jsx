@@ -15,7 +15,7 @@ export default function Navbar() {
 
   const getRoleLabel = (role) => {
     switch (role) {
-      case 'Admin': return 'المشرف العام (Admin)';
+      case 'Admin': return 'المشرف العام';
       case 'TenderOfficer': return 'مسؤول الطرح';
       case 'CommitteeMember': return 'لجنة البت والتفريغ';
       case 'FinancialAuditor': return 'المراجع المالي والإسناد';
@@ -31,28 +31,21 @@ export default function Navbar() {
         
         {/* Left Side: System Title */}
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
-            <FileText className="w-6 h-6" />
+          <div className="w-10 h-10 rounded-xl bg-sky-600 flex items-center justify-center text-white shadow-sm">
+            <FileText className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-bold text-slate-800 text-lg leading-tight">
+            <h1 className="font-bold text-slate-800 text-base leading-tight">
               الإدارة العامة للعقود والمشتريات
             </h1>
             <p className="text-xs text-slate-500 font-medium">
-              شركة الصرف الصحي بمحافظة الإسكندرية — نظام الدورة المستندية المؤمن
+              شركة الصرف الصحي بالإسكندرية
             </p>
           </div>
         </div>
 
-        {/* Right Side: User Profile & Security Badge */}
+        {/* Right Side: User Profile */}
         <div className="flex items-center gap-4">
-          
-          <div className="hidden md:flex items-center gap-2 bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg border border-emerald-200 text-xs font-semibold">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>جلسة مؤمنة ومراقبة (RBAC & Audit)</span>
-          </div>
-
-          <div className="h-6 w-px bg-slate-200"></div>
 
           {/* User Info */}
           <div className="flex items-center gap-3">
@@ -61,7 +54,7 @@ export default function Navbar() {
             </div>
             <div className="text-right">
               <div className="text-sm font-bold text-slate-800">
-                {user?.username === 'sa' ? 'المشرف العام (Super Admin)' : (fixMojibake(user?.fullName) || 'المشرف العام')}
+                {user?.username === 'sa' ? 'المشرف العام' : (fixMojibake(user?.fullName) || 'المشرف العام')}
               </div>
               <div className="text-[11px] font-semibold text-sky-600">
                 {getRoleLabel(user?.role)}
