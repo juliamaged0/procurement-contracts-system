@@ -279,6 +279,105 @@ async function ensureSchemaUpToDate() {
           ALTER TABLE BidItems ADD FinancialNotes NVARCHAR(500) NULL;
       `);
 
+      // Ensure Adjudication / Evaluation screen (شاشة البت) columns exist
+      await pool.request().query(`
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'CommitteeRecommendation')
+          ALTER TABLE Tenders ADD CommitteeRecommendation NVARCHAR(MAX) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'WinnerSubmissionId')
+          ALTER TABLE Tenders ADD WinnerSubmissionId INT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'TotalEvaluationScore')
+          ALTER TABLE Tenders ADD TotalEvaluationScore DECIMAL(6,2) DEFAULT 100;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'EvaluationPhase')
+          ALTER TABLE Tenders ADD EvaluationPhase NVARCHAR(50) DEFAULT N'البت الفني';
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'CustomRejectionReasons')
+          ALTER TABLE Tenders ADD CustomRejectionReasons NVARCHAR(MAX) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'CancellationReason')
+          ALTER TABLE Tenders ADD CancellationReason NVARCHAR(500) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'CancelledAt')
+          ALTER TABLE Tenders ADD CancelledAt DATETIME NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'TechnicalCommitteeChair')
+          ALTER TABLE Tenders ADD TechnicalCommitteeChair NVARCHAR(200) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'TechnicalCommitteeMembers')
+          ALTER TABLE Tenders ADD TechnicalCommitteeMembers NVARCHAR(500) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'PracticeApplied')
+          ALTER TABLE Tenders ADD PracticeApplied BIT DEFAULT 0;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'PracticeDate')
+          ALTER TABLE Tenders ADD PracticeDate DATE NULL;
+
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('NeedsRequests') AND name = 'TotalEvaluationScore')
+          ALTER TABLE NeedsRequests ADD TotalEvaluationScore DECIMAL(6,2) DEFAULT 100;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('NeedsRequests') AND name = 'ReturnedFromTenderId')
+          ALTER TABLE NeedsRequests ADD ReturnedFromTenderId INT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('NeedsRequests') AND name = 'ReturnedReason')
+          ALTER TABLE NeedsRequests ADD ReturnedReason NVARCHAR(500) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('NeedsRequests') AND name = 'IsReturnedFromEvaluation')
+          ALTER TABLE NeedsRequests ADD IsReturnedFromEvaluation BIT DEFAULT 0;
+
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('TenderItems') AND name = 'IsCancelled')
+          ALTER TABLE TenderItems ADD IsCancelled BIT DEFAULT 0;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('TenderItems') AND name = 'CancelReason')
+          ALTER TABLE TenderItems ADD CancelReason NVARCHAR(500) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('TenderItems') AND name = 'AwardedSubmissionId')
+          ALTER TABLE TenderItems ADD AwardedSubmissionId INT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('TenderItems') AND name = 'AwardedUnitPrice')
+          ALTER TABLE TenderItems ADD AwardedUnitPrice DECIMAL(18,2) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('TenderItems') AND name = 'AwardedTotalPrice')
+          ALTER TABLE TenderItems ADD AwardedTotalPrice DECIMAL(18,2) NULL;
+
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'RawTechnicalScore')
+          ALTER TABLE BidSubmissions ADD RawTechnicalScore DECIMAL(6,2) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'TechnicalScoreResult')
+          ALTER TABLE BidSubmissions ADD TechnicalScoreResult DECIMAL(8,4) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'FinancialToTechnicalRatio')
+          ALTER TABLE BidSubmissions ADD FinancialToTechnicalRatio DECIMAL(18,4) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'CountryOfOrigin')
+          ALTER TABLE BidSubmissions ADD CountryOfOrigin NVARCHAR(200) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'PracticeTotalAmount')
+          ALTER TABLE BidSubmissions ADD PracticeTotalAmount DECIMAL(18,2) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'AcceptedItemsCount')
+          ALTER TABLE BidSubmissions ADD AcceptedItemsCount INT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'TotalItemsCount')
+          ALTER TABLE BidSubmissions ADD TotalItemsCount INT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'TechnicalAcceptancePercent')
+          ALTER TABLE BidSubmissions ADD TechnicalAcceptancePercent DECIMAL(5,2) NULL;
+
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidItems') AND name = 'CountryOfOrigin')
+          ALTER TABLE BidItems ADD CountryOfOrigin NVARCHAR(200) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidItems') AND name = 'RejectionReason')
+          ALTER TABLE BidItems ADD RejectionReason NVARCHAR(500) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidItems') AND name = 'PracticeUnitPrice')
+          ALTER TABLE BidItems ADD PracticeUnitPrice DECIMAL(18,2) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidItems') AND name = 'PracticeTotalPrice')
+          ALTER TABLE BidItems ADD PracticeTotalPrice DECIMAL(18,2) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidItems') AND name = 'IsCancelled')
+          ALTER TABLE BidItems ADD IsCancelled BIT DEFAULT 0;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidItems') AND name = 'IsAwarded')
+          ALTER TABLE BidItems ADD IsAwarded BIT DEFAULT 0;
+
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'FinalGuaranteePaymentDate')
+          ALTER TABLE Awardings ADD FinalGuaranteePaymentDate DATE NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'FinalGuaranteeReceiptNo')
+          ALTER TABLE Awardings ADD FinalGuaranteeReceiptNo NVARCHAR(100) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'FinalGuaranteeCheckNo')
+          ALTER TABLE Awardings ADD FinalGuaranteeCheckNo NVARCHAR(100) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'FinalGuaranteeBankName')
+          ALTER TABLE Awardings ADD FinalGuaranteeBankName NVARCHAR(200) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'FinalGuaranteeLetterNo')
+          ALTER TABLE Awardings ADD FinalGuaranteeLetterNo NVARCHAR(100) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'FinalGuaranteeLetterIssueDate')
+          ALTER TABLE Awardings ADD FinalGuaranteeLetterIssueDate DATE NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'FinalGuaranteeLetterExpiryDate')
+          ALTER TABLE Awardings ADD FinalGuaranteeLetterExpiryDate DATE NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'FinalGuaranteeLetterDuration')
+          ALTER TABLE Awardings ADD FinalGuaranteeLetterDuration NVARCHAR(100) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'DeductionNoteSource')
+          ALTER TABLE Awardings ADD DeductionNoteSource NVARCHAR(250) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'InstaPayRef')
+          ALTER TABLE Awardings ADD InstaPayRef NVARCHAR(100) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'InitialToFinalDiff')
+          ALTER TABLE Awardings ADD InitialToFinalDiff DECIMAL(18,2) DEFAULT 0;
+      `);
+
       // Ensure Registry tables (Reg_*) exist for سجل الموردين والمقاولين
       await pool.request().query(`
         IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'Reg_SupplyGroups')
