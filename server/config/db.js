@@ -37,7 +37,7 @@ function sanitizeObject(obj) {
 // SQL Server Configuration
 const mssqlConfig = {
   user: process.env.DB_USER || 'sa',
-  password: process.env.DB_PASSWORD || '123',
+  password: process.env.DB_PASSWORD || '1',
   server: process.env.DB_SERVER || 'localhost',
   database: process.env.DB_NAME || 'ProcurementDB',
   port: process.env.DB_PORT ? parseInt(process.env.DB_PORT, 10) : undefined,
@@ -379,6 +379,13 @@ async function ensureSchemaUpToDate() {
           ALTER TABLE Awardings ADD InstaPayRef NVARCHAR(100) NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Awardings') AND name = 'InitialToFinalDiff')
           ALTER TABLE Awardings ADD InitialToFinalDiff DECIMAL(18,2) DEFAULT 0;
+
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Vendors') AND name = 'AccountBalance')
+          ALTER TABLE Vendors ADD AccountBalance DECIMAL(18,2) NOT NULL DEFAULT 0;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'ExtrasJson')
+          ALTER TABLE BidSubmissions ADD ExtrasJson NVARCHAR(MAX) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Tenders') AND name = 'TransferredAt')
+          ALTER TABLE Tenders ADD TransferredAt DATETIME NULL DEFAULT GETDATE();
       `);
 
       // Ensure Registry tables (Reg_*) exist for سجل الموردين والمقاولين

@@ -50,8 +50,8 @@ export default function EnvelopeOpening() {
         const [t, s, c] = await Promise.all([axios.get('/api/tenders'), axios.get('/api/registry/supply'), axios.get('/api/registry/contracts')]);
         setTenders(t.data || []);
         setParties([
-          ...(s.data || []).flatMap((g) => g.vendors.map((v) => ({ ...v, type: 'مورد' }))),
-          ...(c.data || []).flatMap((g) => g.subGroups.flatMap((sg) => sg.contractors.map((x) => ({ ...x, type: 'مقاول', branch: x.FederationBranch, grade: x.FederationGrade })))),
+          ...(s.data || []).flatMap((g) => (g.vendors || []).map((v) => ({ ...v, type: 'مورد' }))),
+          ...(c.data || []).flatMap((g) => (g.subGroups || []).flatMap((sg) => (sg.contractors || []).map((x) => ({ ...x, type: 'مقاول', branch: x.FederationBranch, grade: x.FederationGrade })))),
         ]);
         await loadAccounts();
       } catch (e) { showError(e, 'تعذر تحميل البيانات'); }

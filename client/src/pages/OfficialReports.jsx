@@ -306,15 +306,10 @@ export default function OfficialReports() {
         }`}
       >
         {loading && (
-          <div className="text-center text-xs text-slate-500 py-12">جاري تحميل بيانات العملية...</div>
+          <div className="text-center text-xs text-slate-500 py-4 no-print">جاري تحميل بيانات العملية...</div>
         )}
 
-        {!loading && !reportData && (
-          <div className="text-center text-xs text-slate-500 py-12">اختر عملية لعرض النموذج.</div>
-        )}
-
-        {!loading && reportData && (
-          <>
+        <>
             {/* Official Letterhead */}
             <div className="border-b-2 border-slate-900 pb-4 mb-6 flex justify-between items-start text-xs">
               <div className="space-y-0.5 font-bold">
@@ -326,8 +321,8 @@ export default function OfficialReports() {
               </div>
               <div className="text-left space-y-0.5 font-mono">
                 <div>التاريخ: {reportDate}</div>
-                <div>العام المالي: {reportData.FiscalYear || '2025/2026'}</div>
-                <div>رقم العملية: {reportData.TenderNumber}</div>
+                <div>العام المالي: {reportData?.FiscalYear || '2025/2026'}</div>
+                <div>رقم العملية: {reportData?.TenderNumber || '................'}</div>
               </div>
             </div>
 
@@ -335,7 +330,7 @@ export default function OfficialReports() {
             {activeReport === 'directive' && (
               <div className="space-y-5 text-xs">
                 <div className="text-center font-bold text-sm">
-                  إذن توجيه رقم <span className="font-mono">{reportData.JournalDirectiveNo || '................'}</span>
+                  إذن توجيه رقم <span className="font-mono">{reportData?.JournalDirectiveNo || '................'}</span>
                 </div>
                 <table className="w-full border-collapse border border-slate-800 text-xs">
                   <thead>
@@ -373,10 +368,10 @@ export default function OfficialReports() {
                         <div className="font-bold">إلى حـ / حسابات دائنة أخرى</div>
                         <div className="pr-4">حـ / تأمين نهائي</div>
                         <div className="mt-2">
-                          تحويل تأمين ابتدائي إلى تأمين نهائي للمورد / <strong>{reportData.WinnerCompanyName || '....................'}</strong>
+                          تحويل تأمين ابتدائي إلى تأمين نهائي للمورد / <strong>{reportData?.WinnerCompanyName || '....................'}</strong>
                         </div>
                         <div className="mt-1">
-                          وذلك لعملية ({reportData.TenderMethod}) رقم ({reportData.TenderNumber}) لسنة {reportData.FiscalYear || '2025/2026'} — {reportData.OperationName}
+                          وذلك لعملية ({reportData?.TenderMethod || '................'}) رقم ({reportData?.TenderNumber || '................'}) لسنة {reportData?.FiscalYear || '2025/2026'} — {reportData?.OperationName || '....................'}
                         </div>
                         <div className="mt-1">
                           بموجب القسيمة رقم (<strong className="font-mono">{receiptOrCheckNo}</strong>) بقيمة إجمالية قدرها (<strong className="font-mono">{(initAmount > 0 ? initAmount : finalGuarantee).toLocaleString()} ج.م</strong>) بتاريخ (<strong className="font-mono">{receiptOrCheckDate}</strong>)
@@ -386,7 +381,7 @@ export default function OfficialReports() {
                     </tr>
                     <tr>
                       <td colSpan="6" className="border border-slate-800 p-2.5 text-center font-bold">
-                        (فقط وقدره {reportData.FinalGuaranteeTafqeet || `${transferAmount.toLocaleString()} جنيهاً مصرياً لا غير`})
+                        (فقط وقدره {reportData?.FinalGuaranteeTafqeet || `${transferAmount.toLocaleString()} جنيهاً مصرياً لا غير`})
                       </td>
                     </tr>
                   </tbody>
@@ -403,16 +398,16 @@ export default function OfficialReports() {
             {activeReport === 'po' && (
               <div className="space-y-4 text-xs">
                 <div className="text-center font-bold text-sm underline underline-offset-4">
-                  إذن توريد / إخطار إسناد رقم <span className="font-mono">{reportData.PurchaseOrderNo || '................'}</span>
+                  إذن توريد / إخطار إسناد رقم <span className="font-mono">{reportData?.PurchaseOrderNo || '................'}</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs border border-slate-300 p-3 bg-slate-50">
-                  <div><strong>شركة /</strong> {reportData.WinnerCompanyName || '....................'}</div>
-                  <div><strong>العنوان /</strong> {reportData.WinnerAddress || '....................'}</div>
-                  <div><strong>الجهة الطالبة /</strong> {reportData.RequestingDepartment || '....................'}</div>
-                  <div><strong>عن توريد /</strong> {reportData.OperationName}</div>
-                  <div><strong>تاريخ الاعتماد /</strong> {fmtDate(reportData.AwardDate)}</div>
-                  <div><strong>القيد /</strong> {reportData.ReservationType || 'موازنة الشركة'}</div>
+                  <div><strong>شركة /</strong> {reportData?.WinnerCompanyName || '....................'}</div>
+                  <div><strong>العنوان /</strong> {reportData?.WinnerAddress || '....................'}</div>
+                  <div><strong>الجهة الطالبة /</strong> {reportData?.RequestingDepartment || '....................'}</div>
+                  <div><strong>عن توريد /</strong> {reportData?.OperationName || '....................'}</div>
+                  <div><strong>تاريخ الاعتماد /</strong> {fmtDate(reportData?.AwardDate)}</div>
+                  <div><strong>القيد /</strong> {reportData?.ReservationType || 'موازنة الشركة'}</div>
                 </div>
 
                 <table className="w-full border-collapse border border-slate-700 text-xs">
@@ -507,12 +502,12 @@ export default function OfficialReports() {
                   يرجى الإحاطة بأن شركة الصرف الصحي لمحافظة الإسكندرية قد أسندت العملية الآتي بيانها إلى:
                 </p>
                 <div className="border border-slate-300 p-4 bg-slate-50 space-y-1.5 text-xs">
-                  <div><strong>المورد / المقاول:</strong> {reportData.WinnerCompanyName || '....................'}</div>
-                  <div><strong>بتاريخ:</strong> {fmtDate(reportData.AwardDate)}</div>
-                  <div><strong>عنوانه:</strong> {reportData.WinnerAddress || '....................'}</div>
-                  <div><strong>عملية:</strong> {reportData.OperationName} ({reportData.TenderNumber})</div>
-                  <div><strong>وذلك بمبلغ إجمالي:</strong> {awardedAmount.toLocaleString()} ج.م ({reportData.AwardedAmountTafqeet || '—'})</div>
-                  <div><strong>على أن تنتهي العملية في خلال:</strong> {reportData.ExecutionDuration || '....................'}</div>
+                  <div><strong>المورد / المقاول:</strong> {reportData?.WinnerCompanyName || '....................'}</div>
+                  <div><strong>بتاريخ:</strong> {fmtDate(reportData?.AwardDate)}</div>
+                  <div><strong>عنوانه:</strong> {reportData?.WinnerAddress || '....................'}</div>
+                  <div><strong>عملية:</strong> {reportData?.OperationName || '....................'} ({reportData?.TenderNumber || '................'})</div>
+                  <div><strong>وذلك بمبلغ إجمالي:</strong> {awardedAmount.toLocaleString()} ج.م ({reportData?.AwardedAmountTafqeet || '—'})</div>
+                  <div><strong>على أن تنتهي العملية في خلال:</strong> {reportData?.ExecutionDuration || '....................'}</div>
                   <div><strong>والتسليم:</strong> {deliveryPlace}</div>
                 </div>
                 <p className="text-xs">
@@ -541,12 +536,12 @@ export default function OfficialReports() {
                   يرجى الإحاطة بأن شركة الصرف الصحي لمحافظة الإسكندرية قد أسندت العملية الآتي بيانها إلى:
                 </p>
                 <div className="border border-slate-300 p-4 bg-slate-50 space-y-1.5 text-xs">
-                  <div><strong>المورد / المقاول:</strong> {reportData.WinnerCompanyName || '....................'}</div>
-                  <div><strong>بتاريخ:</strong> {fmtDate(reportData.AwardDate)}</div>
-                  <div><strong>عنوانه:</strong> {reportData.WinnerAddress || '....................'}</div>
-                  <div><strong>عملية:</strong> {reportData.OperationName} ({reportData.TenderNumber})</div>
+                  <div><strong>المورد / المقاول:</strong> {reportData?.WinnerCompanyName || '....................'}</div>
+                  <div><strong>بتاريخ:</strong> {fmtDate(reportData?.AwardDate)}</div>
+                  <div><strong>عنوانه:</strong> {reportData?.WinnerAddress || '....................'}</div>
+                  <div><strong>عملية:</strong> {reportData?.OperationName || '....................'} ({reportData?.TenderNumber || '................'})</div>
                   <div><strong>وذلك بمبلغ إجمالي:</strong> {awardedAmount.toLocaleString()} ج.م</div>
-                  <div><strong>رقم البطاقة الضريبية:</strong> <span className="font-mono">{reportData.WinnerTaxCardNo || '....................'}</span></div>
+                  <div><strong>رقم البطاقة الضريبية:</strong> <span className="font-mono">{reportData?.WinnerTaxCardNo || '....................'}</span></div>
                 </div>
                 <div className="pt-12 text-left text-xs font-bold pl-8">
                   <div>مدير عام العقود والمشتريات</div>
@@ -572,12 +567,12 @@ export default function OfficialReports() {
                   يرجى الإحاطة بأن شركة الصرف الصحي لمحافظة الإسكندرية قد أسندت إلى:
                 </p>
                 <div className="border border-slate-300 p-4 bg-slate-50 space-y-1.5 text-xs">
-                  <div><strong>المقاول:</strong> {reportData.WinnerCompanyName || '....................'}</div>
-                  <div><strong>بتاريخ:</strong> {fmtDate(reportData.AwardDate)}</div>
-                  <div><strong>عنوانه:</strong> {reportData.WinnerAddress || '....................'}</div>
-                  <div><strong>عملية:</strong> {reportData.OperationName} ({reportData.TenderNumber})</div>
+                  <div><strong>المقاول:</strong> {reportData?.WinnerCompanyName || '....................'}</div>
+                  <div><strong>بتاريخ:</strong> {fmtDate(reportData?.AwardDate)}</div>
+                  <div><strong>عنوانه:</strong> {reportData?.WinnerAddress || '....................'}</div>
+                  <div><strong>عملية:</strong> {reportData?.OperationName || '....................'} ({reportData?.TenderNumber || '................'})</div>
                   <div>
-                    <strong>بقيمة إجمالية:</strong> {awardedAmount.toLocaleString()} جنيهاً (فقط وقدره {reportData.AwardedAmountTafqeet || '....................'})
+                    <strong>بقيمة إجمالية:</strong> {awardedAmount.toLocaleString()} جنيهاً (فقط وقدره {reportData?.AwardedAmountTafqeet || '....................'})
                   </div>
                 </div>
                 <p className="text-xs">
@@ -612,13 +607,13 @@ export default function OfficialReports() {
 
                 <p>
                   تحية طيبة وبعد،،<br />
-                  بالإشارة إلى ({reportData.TenderMethod}) لعملية (<strong>{reportData.OperationName}</strong>) رقم (<strong className="font-mono">{reportData.TenderNumber}</strong>)،
+                  بالإشارة إلى ({reportData?.TenderMethod || '................'}) لعملية (<strong>{reportData?.OperationName || '....................'}</strong>) رقم (<strong className="font-mono">{reportData?.TenderNumber || '................'}</strong>)،
                   نحيط سيادتكم علماً بأنه تم إسناد العملية إلى:
                 </p>
 
                 <div className="border border-slate-300 bg-slate-50 p-3">
-                  {isSupplies ? 'المورد' : 'المقاول'} / <strong>{reportData.WinnerCompanyName || '....................'}</strong> بقيمة إجمالية قدرها{' '}
-                  <strong className="font-mono">{awardedAmount.toLocaleString()}</strong> جنيه (فقط وقدره {reportData.AwardedAmountTafqeet || '....................'}).
+                  {isSupplies ? 'المورد' : 'المقاول'} / <strong>{reportData?.WinnerCompanyName || '....................'}</strong> بقيمة إجمالية قدرها{' '}
+                  <strong className="font-mono">{awardedAmount.toLocaleString()}</strong> جنيه (فقط وقدره {reportData?.AwardedAmountTafqeet || '....................'}).
                 </div>
 
                 <div className="font-bold underline">مرفق لسيادتكم الملف الفرعي الخاص بالعملية ويشمل ما يلي:</div>
@@ -632,7 +627,7 @@ export default function OfficialReports() {
                   <li>مذكرة حجز العملية من المخطط العام أو الموازنة.</li>
                   <li>إخطار قبول العطاء.</li>
                   {subFileTarget !== 'dept' && (
-                    <li>أمر التوريد رقم (<span className="font-mono">{reportData.PurchaseOrderNo || '..........'}</span>).</li>
+                    <li>أمر التوريد رقم (<span className="font-mono">{reportData?.PurchaseOrderNo || '..........'}</span>).</li>
                   )}
                   <li>
                     {subFileTarget === 'dept'
@@ -649,8 +644,7 @@ export default function OfficialReports() {
                 </div>
               </div>
             )}
-          </>
-        )}
+        </>
       </div>
     </div>
   );

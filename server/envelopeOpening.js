@@ -9,8 +9,10 @@ module.exports = (app, query, auth) => {
   })().catch(e => console.error('migration:', e.message));
 
   app.get('/api/party-accounts', auth, async (req, res) => {
-    try { res.json(await query('SELECT VendorId, CompanyName, AccountBalance FROM Vendors WHERE IsDeleted = 0')); }
-    catch (e) { res.status(500).json({ error: e.message }); }
+    try {
+      await query(`IF COL_LENGTH('Vendors','AccountBalance') IS NULL ALTER TABLE Vendors ADD AccountBalance DECIMAL(18,2) NOT NULL DEFAULT 0`);
+      res.json(await query('SELECT VendorId, CompanyName, AccountBalance FROM Vendors WHERE IsDeleted = 0'));
+    } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
   // يربط مورد سجل الموردين بجدول Vendors بالاسم (ينشئه لو مش موجود) ويحدّث حسابه

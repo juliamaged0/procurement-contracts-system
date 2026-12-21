@@ -93,7 +93,7 @@ export default function Awarding() {
     try {
       setLoading(true);
       const res = await axios.get('/api/tenders');
-      const list = (res.data || []).filter(t => t.Status === 'مبتوت' || t.Status === 'مسند' || t.Status === 'تحت البت المالي');
+      const list = (res.data || []).filter(t => t.Status === 'مبتوت' || t.Status === 'مسند');
       setTenders(list);
     } catch (err) {
       console.error(err);
