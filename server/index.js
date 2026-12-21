@@ -2215,35 +2215,98 @@ app.post('/api/tenders/:tenderId/warehouse-receipt', authenticateToken, requireR
 app.get('/api/reports/official-letters/:tenderId', authenticateToken, async (req, res) => {
   try {
     const { tenderId } = req.params;
+    const tid = parseInt(tenderId, 10);
     const data = (await query(`
-      SELECT 
-        T.TenderId, T.TenderNumber, T.TenderMethod, T.FiscalYear,
-        N.OperationName, N.OperationType, N.EstimatedValue, N.RequestingDepartment,
-        A.AwardDate, A.AwardedAmount, A.AwardedAmountTafqeet, A.PurchaseOrderNo, A.JournalDirectiveNo,
-        V.CompanyName as WinnerCompanyName, V.VendorType as WinnerVendorType, V.LegalEntity as WinnerLegalEntity,
-        V.TaxCardNo as WinnerTaxCardNo, V.CommercialRegisterNo as WinnerCRNo, V.ConstructionGrade, V.Address as WinnerAddress
+      SELECT TOP 1
+        T.TenderId, T.TenderNumber, T.TenderMethod,
+        ISNULL(T.FiscalYear, N.FiscalYear) AS FiscalYear,
+        ISNULL(T.TenderName, N.OperationName) AS OperationName,
+        CASE
+          WHEN ISNULL(T.OperationType, N.OperationType) LIKE N'%توريدات%' THEN N'توريدات'
+          WHEN ISNULL(T.OperationType, N.OperationType) LIKE N'%تعاقدات%' THEN N'تعاقدات'
+          WHEN ISNULL(T.OperationType, N.OperationType) LIKE N'%مقاولات%' THEN N'مقاولات'
+          ELSE ISNULL(T.OperationType, N.OperationType)
+        END AS OperationType,
+        ISNULL(T.EstimatedValue, N.EstimatedValue) AS EstimatedValue,
+        ISNULL(T.RequestingDepartment, N.RequestingDepartment) AS RequestingDepartment,
+        ISNULL(T.ExecutionDuration, N.ExecutionDuration) AS ExecutionDuration,
+        T.InitialGuaranteeAmount, T.EnvelopeOpeningDate, T.WinnerSubmissionId,
+        A.AwardingId, A.AwardDate, A.AwardedAmount, A.AwardedAmountTafqeet,
+        A.PurchaseOrderNo, A.PurchaseOrderDate, A.JournalDirectiveNo, A.JournalDirectiveDate,
+        A.BudgetSource, A.FinalGuaranteeAmount, A.FinalGuaranteeTafqeet, A.FinalGuaranteePaymentMethod,
+        A.FinalGuaranteePaymentDate, A.FinalGuaranteeReceiptNo, A.FinalGuaranteeCheckNo,
+        A.FinalGuaranteeBankName, A.InstaPayRef, A.ReservationConfirmDate, A.AuthorityApprovalDate,
+        BS.InitialInsuranceAmount, BS.GuaranteePaymentMethod AS InitialGuaranteeMethod,
+        BS.ReceiptNumber AS InitialReceiptNo, BS.ReceiptDate AS InitialReceiptDate,
+        BS.CheckNumber AS InitialCheckNo, BS.BankName AS InitialBankName,
+        BS.FinancialTotalAmount, BS.PracticeTotalAmount, BS.SubmissionId AS WinnerSubId,
+        V.CompanyName AS WinnerCompanyName, V.VendorType AS WinnerVendorType, V.LegalEntity AS WinnerLegalEntity,
+        V.TaxCardNo AS WinnerTaxCardNo, V.CommercialRegisterNo AS WinnerCRNo,
+        V.ConstructionGrade, V.Address AS WinnerAddress
       FROM Tenders T
       LEFT JOIN NeedsRequests N ON T.RequestId = N.RequestId
       LEFT JOIN Awardings A ON T.TenderId = A.TenderId
-      LEFT JOIN Vendors V ON A.VendorId = V.VendorId
+      LEFT JOIN BidSubmissions BS ON BS.SubmissionId = ISNULL(A.WinnerSubmissionId, T.WinnerSubmissionId)
+      LEFT JOIN Vendors V ON V.VendorId = ISNULL(A.VendorId, BS.VendorId)
       WHERE T.TenderId = @tenderId
-    `, { tenderId }))[0];
+      ORDER BY A.AwardingId DESC
+    `, { tenderId: tid }))[0];
 
     if (!data) return res.status(404).json({ error: 'بيانات العملية غير موجودة' });
 
+    // Flatten any unexpected array values from mssql
+    for (const k of Object.keys(data)) {
+      if (Array.isArray(data[k])) {
+        const nonNull = data[k].filter(v => v !== null && v !== undefined && v !== '');
+        data[k] = nonNull.length > 0 ? nonNull[nonNull.length - 1] : data[k][0];
+      }
+    }
+
+    // Fetch tender items merged with winner bid pricing when available
+    let items = await query(`
+      SELECT TI.ItemId, TI.ItemNumber, TI.ItemDescription, TI.Unit, TI.EstimatedQuantity, TI.Notes
+      FROM TenderItems TI
+      WHERE TI.TenderId = @tenderId AND ISNULL(TI.IsCancelled, 0) = 0
+      ORDER BY TI.ItemNumber ASC
+    `, { tenderId: tid });
+
+    if (data.WinnerSubId) {
+      const bidItems = await query(`
+        SELECT TenderItemId, ItemName, UnitType, Quantity, UnitPrice, QuotedUnitPrice, PracticeUnitPrice, TotalPrice, Notes
+        FROM BidItems
+        WHERE SubmissionId = @subId
+      `, { subId: data.WinnerSubId });
+      items = items.map(it => {
+        const match = bidItems.find(bi => String(bi.TenderItemId) === String(it.ItemId) || bi.ItemName === it.ItemDescription);
+        const unit = match
+          ? (match.PracticeUnitPrice !== null && match.PracticeUnitPrice !== undefined && match.PracticeUnitPrice !== ''
+              ? parseFloat(match.PracticeUnitPrice)
+              : parseFloat(match.UnitPrice ?? match.QuotedUnitPrice) || 0)
+          : 0;
+        const qty = parseFloat(it.EstimatedQuantity || match?.Quantity || 0);
+        return {
+          ...it,
+          UnitPrice: unit,
+          LineTotal: Math.round(unit * qty * 100) / 100,
+          Notes: match?.Notes || it.Notes || ''
+        };
+      });
+    }
+
     res.json({
       ...data,
+      items,
       insuranceOffice: {
-        name: 'مكتب تأمينات المنشية',
-        address: '22 شارع السبع بنات – المنشية – محافظة الإسكندرية',
-        department: 'قسم مقاولات وتوريدات قطاع الأعمال'
+        name: 'الهيئة العامة للتأمينات الاجتماعية',
+        address: '22 شارع السبع بنات – المنشية – الإسكندرية',
+        department: 'قسم التوريدات'
       },
       taxAuthority: {
         name: 'مصلحة الضرائب المصرية — منطقة ضرائب الإسكندرية',
         note: 'إخطار إسناد وعملية لإعمال أحكام الخصم والإضافة والفاتورة الإلكترونية'
       },
       manpowerDirectorate: {
-        name: 'مديرية القوى العاملة بالإسكندرية — وحدة تشغيل ورعاية العمالة غير المنتظمة',
+        name: 'مديرية القوى العاملة والهجرة بالإسكندرية',
         address: 'شارع مصطفى كامل – خلف نقابة الأطباء – كليوباترا – الإسكندرية',
         companyAddress: '21 شارع محمد شفيق غربال - الشاطبي - الإسكندرية (الرقم البريدي 21525)'
       }
