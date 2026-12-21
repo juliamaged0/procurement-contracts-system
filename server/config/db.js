@@ -37,7 +37,7 @@ function sanitizeObject(obj) {
 // SQL Server Configuration
 const mssqlConfig = {
   user: process.env.DB_USER || 'sa',
-  password: process.env.DB_PASSWORD || '1',
+  password: process.env.DB_PASSWORD || '123',
   server: process.env.DB_SERVER || 'localhost',
   database: process.env.DB_NAME || 'ProcurementDB',
   port: process.env.DB_PORT ? parseInt(process.env.DB_PORT, 10) : undefined,
@@ -266,6 +266,9 @@ async function ensureSchemaUpToDate() {
           ALTER TABLE BidSubmissions ADD TechnicalNotes NVARCHAR(MAX) NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'FinancialNotes')
           ALTER TABLE BidSubmissions ADD FinancialNotes NVARCHAR(MAX) NULL;
+
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidSubmissions') AND name = 'PapersCount')
+          ALTER TABLE BidSubmissions ADD PapersCount INT NULL;
 
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('BidItems') AND name = 'TechnicalStatus')
           ALTER TABLE BidItems ADD TechnicalStatus NVARCHAR(50) DEFAULT N'مطابق';

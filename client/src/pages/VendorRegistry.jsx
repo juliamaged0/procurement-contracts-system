@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   Users, Search, PlusCircle, ChevronDown, ChevronUp, Package, HardHat,
-  Layers, UploadCloud, FileText, X, ShieldAlert, Building2
+  Layers, UploadCloud, FileText, X, ShieldAlert, Building2, Pencil, Trash2, CheckCircle2
 } from 'lucide-react';
+import { DialogHost, showError, confirmDialog } from './AppDialog';
 
 const API = '/api/registry';
 
@@ -119,7 +120,7 @@ function GroupForm({ onClose, onDone, url, withRequirement }) {
   const submit = async (e) => {
     e.preventDefault(); setBusy(true);
     try { await axios.post(url, { groupName: name, requirementType }); onDone(); }
-    catch (err) { alert('خطأ: ' + errMsg(err)); setBusy(false); }
+    catch (err) { showError(err); setBusy(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-3 text-right">
@@ -144,7 +145,7 @@ function SubGroupForm({ groupId, onClose, onDone }) {
   const submit = async (e) => {
     e.preventDefault(); setBusy(true);
     try { await axios.post(`${API}/contracts/groups/${groupId}/subgroups`, { subGroupName: name }); onDone(); }
-    catch (err) { alert('خطأ: ' + errMsg(err)); setBusy(false); }
+    catch (err) { showError(err); setBusy(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-3 text-right">
@@ -159,13 +160,14 @@ function VendorForm({ groupId, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true);
-    try { await axios.post(`${API}/supply/groups/${groupId}/vendors`, f); onDone(); }
-    catch (err) { alert('خطأ: ' + errMsg(err)); setBusy(false); }
+    try { await axios.post(`${API}/supply/groups/${groupId}/vendors`, f); if (f.balance) await saveBalance(f.companyName, 'مورد', f.balance); onDone(); }
+    catch (err) { showError(err); setBusy(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-3 text-right">
       <Field label="اسم الشركة *"><input required value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} className={inputCls} /></Field>
       <Field label="العنوان"><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} className={inputCls} /></Field>
+      <Field label="رصيد حسابه في الشركة"><input type="number" value={f.balance || ''} onChange={(e) => setF({ ...f, balance: e.target.value })} className={inputCls} /></Field>
       <Field label="الهاتف"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} className={inputCls} /></Field>
       <StatusPicker value={f.status} reason={f.blacklistReason} onChange={(p) => setF({ ...f, ...p })} />
       <FormButtons onClose={onClose} busy={busy} label="إضافة المورد" />
@@ -187,12 +189,12 @@ function ContractorForm({ group, subGroup, onClose, onDone }) {
     e.preventDefault();
     // نفس تحققات السيرفر - علشان المستخدم يعرف قبل الإرسال
     if (req === 'FEDERATION') {
-      if (!f.federationRegistered) return alert('لازم تأكدي إن المقاول مسجل بالاتحاد المصري للتشييد والبناء');
-      if (!files.length) return alert('لازم رفع ملف إثبات القيد بالاتحاد المصري');
+      if (!f.federationRegistered) return showError('يجب تأكيد قيد المقاول بالاتحاد المصري للتشييد والبناء قبل الحفظ.', 'بيانات غير مكتملة');
+      if (!files.length) return showError('يجب إرفاق مستند إثبات القيد بالاتحاد المصري للتشييد والبناء.', 'بيانات غير مكتملة');
     }
     if (req === 'LICENSES') {
-      if (!f.qualifiedAndLicensed) return alert('لازم تأكدي إن المقاول مؤهل وحاصل على التصاريح والتراخيص');
-      if (!files.length) return alert('لازم رفع مستندات التراخيص والتصاريح');
+      if (!f.qualifiedAndLicensed) return showError('يجب تأكيد أن المقاول مؤهل وحاصل على التراخيص والتصاريح قبل الحفظ.', 'بيانات غير مكتملة');
+      if (!files.length) return showError('يجب إرفاق مستندات التراخيص والتصاريح.', 'بيانات غير مكتملة');
     }
     const fd = new FormData();
     Object.entries(f).forEach(([k, v]) => fd.append(k, v));
@@ -200,8 +202,9 @@ function ContractorForm({ group, subGroup, onClose, onDone }) {
     setBusy(true);
     try {
       await axios.post(`${API}/contracts/subgroups/${subGroup.SubGroupId}/contractors`, fd);
+      if (f.balance) await saveBalance(f.companyName, 'مقاول', f.balance);
       onDone();
-    } catch (err) { alert('خطأ: ' + errMsg(err)); setBusy(false); }
+    } catch (err) { showError(err); setBusy(false); }
   };
 
   return (
@@ -213,6 +216,7 @@ function ContractorForm({ group, subGroup, onClose, onDone }) {
 
       <Field label="اسم الشركة *"><input required value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} className={inputCls} /></Field>
       <Field label="العنوان"><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} className={inputCls} /></Field>
+      <Field label="رصيد حسابه في الشركة"><input type="number" value={f.balance || ''} onChange={(e) => setF({ ...f, balance: e.target.value })} className={inputCls} /></Field>
       <Field label="الهاتف"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} className={inputCls} /></Field>
 
       {req === 'FEDERATION' && (
@@ -271,7 +275,64 @@ function ContractorForm({ group, subGroup, onClose, onDone }) {
 /* ------------------------------------------------------------------ */
 /* الصفحة                                                              */
 /* ------------------------------------------------------------------ */
+const saveBalance = (companyName, vendorType, balance) =>
+  axios.post('/api/party-link', { companyName, vendorType, balance });
+
+function RowActions({ onEdit, onDelete }) {
+  const b = 'p-1.5 rounded-lg border bg-white';
+  return (
+    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      <button type="button" title="تعديل" onClick={onEdit} className={`${b} text-sky-700 border-sky-200 hover:bg-sky-50`}><Pencil className="w-3.5 h-3.5" /></button>
+      <button type="button" title="حذف" onClick={onDelete} className={`${b} text-rose-600 border-rose-200 hover:bg-rose-50`}><Trash2 className="w-3.5 h-3.5" /></button>
+    </div>
+  );
+}
+
+function EditForm({ kind, id, fields, values, party, onClose, onDone }) {
+  const [f, setF] = useState(values);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try {
+      await axios.put(`/api/registry-admin/${kind}/${id}`, f);
+      if (party) {
+        if (Number(f.balance || 0) !== Number(values.balance || 0) || f.name !== values.name) await saveBalance(f.name, party.type, f.balance || 0);
+        if (f.status !== values.status || (f.status === 'RED' && f.blacklistReason !== values.blacklistReason))
+          await axios.patch(party.statusUrl, { status: f.status, blacklistReason: f.blacklistReason || '' });
+      }
+      onDone();
+    }
+    catch (err) { showError(err); setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="space-y-3 text-right">
+      {fields.map(([k, label]) => (
+        <Field key={k} label={label}><input required={k === 'name'} value={f[k] || ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} className={inputCls} /></Field>
+      ))}
+      {party && (
+        <>
+          <Field label="الحساب (رصيد الشركة)"><input type="number" value={f.balance ?? ''} onChange={(e) => setF({ ...f, balance: e.target.value })} className={inputCls} /></Field>
+          <StatusPicker value={f.status} reason={f.blacklistReason || ''} onChange={(x) => setF({ ...f, ...x })} />
+        </>
+      )}
+      <FormButtons onClose={onClose} busy={busy} label="حفظ التعديلات" />
+    </form>
+  );
+}
+
+function AccountBox({ name, type, accounts, reload }) {
+  const current = accounts[name] ?? 0;
+  return (
+    <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1">الحساب
+      <input key={current} type="number" defaultValue={current}
+        onBlur={async (e) => { if (Number(e.target.value) !== Number(current)) { try { await saveBalance(name, type, e.target.value); reload(); } catch (err) { showError(err); } } }}
+        className="w-28 px-2 py-1 border rounded-lg bg-white font-mono" />
+    </label>
+  );
+}
+
 export default function VendorRegistry() {
+  const [accounts, setAccounts] = useState({});
   const [mode, setMode] = useState('supply'); // 'supply' | 'contracts'
   const [supply, setSupply] = useState([]);
   const [contracts, setContracts] = useState([]);
@@ -279,11 +340,21 @@ export default function VendorRegistry() {
   const [open, setOpen] = useState({});      // { 's-1': true, 'c-3': true, 'sg-7': true }
   const [modal, setModal] = useState(null);
 
+  const NAME = [['name', 'الاسم *']];
+  const PARTY = [['name', 'اسم الشركة *'], ['address', 'العنوان'], ['phone', 'الهاتف']];
+  const edit = (kind, id, title, values, fields, party) => setModal({ type: 'edit', kind, id, title, values, fields, party });
+  const remove = async (kind, id, name) => {
+    const ok = await confirmDialog({ title: 'تأكيد الحذف', message: `سيتم حذف "${name}" وكل ما يندرج تحته من بيانات بشكل نهائي. هل تريد المتابعة؟`, confirmText: 'حذف', danger: true });
+    if (!ok) return;
+    try { await axios.delete(`/api/registry-admin/${kind}/${id}`); load(); } catch (e) { showError(e, 'تعذر الحذف'); }
+  };
   const toggle = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
   const load = async () => {
     try {
       const [s, c] = await Promise.all([axios.get(`${API}/supply`), axios.get(`${API}/contracts`)]);
+      const a = await axios.get('/api/party-accounts');
+      setAccounts(Object.fromEntries(a.data.map((x) => [x.CompanyName, x.AccountBalance])));
       setSupply(s.data || []);
       setContracts(c.data || []);
     } catch (e) { console.error(e); }
@@ -312,7 +383,7 @@ export default function VendorRegistry() {
       if (!blacklistReason.trim()) return;
     }
     try { await axios.patch(url, { status, blacklistReason }); load(); }
-    catch (e) { alert('خطأ: ' + errMsg(e)); }
+    catch (e) { showError(e); }
   };
 
   const q = search.trim().toLowerCase();
@@ -335,6 +406,7 @@ export default function VendorRegistry() {
             <div className="flex items-center gap-2">
               <span className="text-[11px] bg-slate-100 px-2 py-0.5 rounded-full font-semibold">{g.vendors.length} مورد</span>
               {red > 0 && <span className="text-[11px] bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-semibold">{red} مشطوب</span>}
+              <RowActions onEdit={() => edit('supply-group', g.GroupId, 'تعديل المجموعة', { name: g.GroupName }, NAME)} onDelete={() => remove('supply-group', g.GroupId, g.GroupName)} />
               <button onClick={(e) => { e.stopPropagation(); setModal({ type: 'vendor', groupId: g.GroupId }); }}
                 className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
                 <PlusCircle className="w-3.5 h-3.5" />إضافة مورد
@@ -353,8 +425,8 @@ export default function VendorRegistry() {
                     {v.Status === 'RED' && v.BlacklistReason && <div className="text-[11px] text-rose-700 mt-1">سبب الشطب: {v.BlacklistReason}</div>}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <StatusBadge status={v.Status} />
-                    <StatusSelect value={v.Status} onPick={(s) => changeStatus(`${API}/supply/vendors/${v.VendorId}/status`, s)} />
+<StatusBadge status={v.Status} />
+                    <RowActions onEdit={() => edit('vendor', v.VendorId, 'تعديل المورد', { name: v.CompanyName, address: v.Address, phone: v.Phone, status: v.Status, blacklistReason: v.BlacklistReason || '', balance: accounts[v.CompanyName] ?? 0 }, PARTY, { type: 'مورد', statusUrl: `${API}/supply/vendors/${v.VendorId}/status` })} onDelete={() => remove('vendor', v.VendorId, v.CompanyName)} />
                   </div>
                 </div>
               ))}
@@ -386,6 +458,7 @@ export default function VendorRegistry() {
             <div className="flex items-center gap-2">
               <span className="text-[11px] bg-slate-100 px-2 py-0.5 rounded-full font-semibold">{g.subGroups.length} فرعية</span>
               <span className="text-[11px] bg-slate-100 px-2 py-0.5 rounded-full font-semibold">{cons.length} مقاول</span>
+              <RowActions onEdit={() => edit('contract-group', g.GroupId, 'تعديل المجموعة الرئيسية', { name: g.GroupName }, NAME)} onDelete={() => remove('contract-group', g.GroupId, g.GroupName)} />
               <button onClick={(e) => { e.stopPropagation(); setModal({ type: 'subgroup', groupId: g.GroupId }); }}
                 className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
                 <Layers className="w-3.5 h-3.5" />إضافة مجموعة فرعية
@@ -405,6 +478,7 @@ export default function VendorRegistry() {
                       <span className="font-bold text-xs text-slate-700">{s.SubGroupName}</span>
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] bg-white px-2 py-0.5 rounded-full border">{s.contractors.length} مقاول</span>
+                        <RowActions onEdit={() => edit('sub-group', s.SubGroupId, 'تعديل المجموعة الفرعية', { name: s.SubGroupName }, NAME)} onDelete={() => remove('sub-group', s.SubGroupId, s.SubGroupName)} />
                         <button onClick={(e) => { e.stopPropagation(); setModal({ type: 'contractor', group: g, subGroup: s }); }}
                           className="px-2.5 py-1 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
                           <PlusCircle className="w-3.5 h-3.5" />إضافة مقاول
@@ -422,12 +496,12 @@ export default function VendorRegistry() {
                                 <div className="font-bold text-sm text-slate-800">{c.CompanyName}</div>
                                 <div className="text-[11px] text-slate-600">{c.Address || 'بدون عنوان'}{c.Phone ? ` — ${c.Phone}` : ''}</div>
                                 {c.FederationBranch && <div className="text-[11px] text-slate-600">الاتحاد المصري: شعبة {c.FederationBranch} — الفئة {c.FederationGrade}</div>}
-                                {c.QualifiedAndLicensed && <div className="text-[11px] text-slate-600">مؤهل وحاصل على التراخيص والتصاريح ✓</div>}
+                                {c.QualifiedAndLicensed && <div className="text-[11px] text-slate-600"><span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 text-emerald-600" />مؤهل وحاصل على التراخيص والتصاريح</span></div>}
                                 {c.Status === 'RED' && c.BlacklistReason && <div className="text-[11px] text-rose-700 mt-1">سبب الشطب: {c.BlacklistReason}</div>}
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
-                                <StatusBadge status={c.Status} />
-                                <StatusSelect value={c.Status} onPick={(st) => changeStatus(`${API}/contracts/contractors/${c.ContractorId}/status`, st)} />
+<StatusBadge status={c.Status} />
+                                <RowActions onEdit={() => edit('contractor', c.ContractorId, 'تعديل المقاول', { name: c.CompanyName, address: c.Address, phone: c.Phone, federationBranch: c.FederationBranch, federationGrade: c.FederationGrade, status: c.Status, blacklistReason: c.BlacklistReason || '', balance: accounts[c.CompanyName] ?? 0 }, c.FederationBranch ? [...PARTY, ['federationBranch', 'شعبة الاتحاد'], ['federationGrade', 'الفئة']] : PARTY, { type: 'مقاول', statusUrl: `${API}/contracts/contractors/${c.ContractorId}/status` })} onDelete={() => remove('contractor', c.ContractorId, c.CompanyName)} />
                               </div>
                             </div>
                             {c.documents.length > 0 && (
@@ -520,6 +594,12 @@ export default function VendorRegistry() {
       </div>
 
       {/* المودالات */}
+      <DialogHost />
+      {modal?.type === 'edit' && (
+        <Modal title={modal.title} onClose={() => setModal(null)}>
+          <EditForm kind={modal.kind} id={modal.id} fields={modal.fields} values={modal.values} party={modal.party} onClose={() => setModal(null)} onDone={done} />
+        </Modal>
+      )}
       {modal?.type === 'supplyGroup' && (
         <Modal title="إضافة مجموعة توريدات" onClose={() => setModal(null)}>
           <GroupForm url={`${API}/supply/groups`} onClose={() => setModal(null)} onDone={done} />
