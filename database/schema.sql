@@ -239,8 +239,12 @@ CREATE TABLE NeedsRequests (
     -- Technical Evaluation Rules
     TechnicalEvaluationMethod NVARCHAR(100) DEFAULT N'مطابق أو غير مطابق',
     MinPassingScore DECIMAL(5,2) DEFAULT 70,
+    TotalEvaluationScore DECIMAL(6,2) DEFAULT 100,
     AllowSplitAwarding BIT DEFAULT 0,
-    TechnicalCriteriaNotes NVARCHAR(MAX)
+    TechnicalCriteriaNotes NVARCHAR(MAX),
+    ReturnedFromTenderId INT NULL,
+    ReturnedReason NVARCHAR(500) NULL,
+    IsReturnedFromEvaluation BIT DEFAULT 0
 );
 CREATE NONCLUSTERED INDEX IX_NeedsRequests_Status ON NeedsRequests(Status, WorkflowStatus);
 CREATE NONCLUSTERED INDEX IX_NeedsRequests_Department ON NeedsRequests(RequestingDepartment);
@@ -319,7 +323,22 @@ CREATE TABLE Tenders (
     FinancialApprovalDate DATETIME,
     FinancialApprovalNotes NVARCHAR(MAX),
     InvitedVendorsCount INT DEFAULT 0,
-    InvitedVendorsJson NVARCHAR(MAX)
+    InvitedVendorsJson NVARCHAR(MAX),
+    SubmittalType NVARCHAR(50) DEFAULT N'مظروف واحد',
+    TechnicalEvaluationMethod NVARCHAR(100) DEFAULT N'مطابق أو غير مطابق',
+    MinPassingScore DECIMAL(5,2) DEFAULT 70,
+    TotalEvaluationScore DECIMAL(6,2) DEFAULT 100,
+    OpeningSessionType NVARCHAR(50) DEFAULT N'فني',
+    CommitteeRecommendation NVARCHAR(MAX) NULL,
+    WinnerSubmissionId INT NULL,
+    EvaluationPhase NVARCHAR(50) DEFAULT N'البت الفني',
+    CustomRejectionReasons NVARCHAR(MAX) NULL,
+    CancellationReason NVARCHAR(500) NULL,
+    CancelledAt DATETIME NULL,
+    TechnicalCommitteeChair NVARCHAR(200) NULL,
+    TechnicalCommitteeMembers NVARCHAR(500) NULL,
+    PracticeApplied BIT DEFAULT 0,
+    PracticeDate DATE NULL
 );
 CREATE NONCLUSTERED INDEX IX_Tenders_Number ON Tenders(TenderNumber);
 CREATE NONCLUSTERED INDEX IX_Tenders_Status ON Tenders(Status, IsDeleted);
@@ -342,7 +361,12 @@ CREATE TABLE TenderItems (
     ItemMaxScore DECIMAL(5,2) DEFAULT 100,
     ItemMinPassingScore DECIMAL(5,2) DEFAULT 70,
     ItemCriteria NVARCHAR(MAX),
-    AllowSplit BIT DEFAULT 1
+    AllowSplit BIT DEFAULT 1,
+    IsCancelled BIT DEFAULT 0,
+    CancelReason NVARCHAR(500) NULL,
+    AwardedSubmissionId INT NULL,
+    AwardedUnitPrice DECIMAL(18,2) NULL,
+    AwardedTotalPrice DECIMAL(18,2) NULL
 );
 CREATE NONCLUSTERED INDEX IX_TenderItems_TenderId ON TenderItems(TenderId);
 GO
@@ -414,7 +438,17 @@ CREATE TABLE BidSubmissions (
     SampleNotes NVARCHAR(500),
     TechnicalStatus NVARCHAR(50) DEFAULT N'تحت التقييم',
     TechnicalScore DECIMAL(5,2),
+    RawTechnicalScore DECIMAL(6,2) NULL,
+    TechnicalScoreResult DECIMAL(8,4) NULL,
+    FinancialToTechnicalRatio DECIMAL(18,4) NULL,
+    CountryOfOrigin NVARCHAR(200) NULL,
+    PracticeTotalAmount DECIMAL(18,2) NULL,
+    AcceptedItemsCount INT NULL,
+    TotalItemsCount INT NULL,
+    TechnicalAcceptancePercent DECIMAL(5,2) NULL,
     RejectionReason NVARCHAR(500),
+    TechnicalNotes NVARCHAR(MAX) NULL,
+    FinancialNotes NVARCHAR(MAX) NULL,
     FinancialTotalAmount DECIMAL(18,2) DEFAULT 0,
     FinancialRank INT,
     FinalRank INT,
@@ -438,7 +472,18 @@ CREATE TABLE BidItems (
     TotalPrice DECIMAL(18,2) NOT NULL DEFAULT 0,
     QuotedUnitPrice DECIMAL(18,2) DEFAULT 0,
     TotalItemPrice DECIMAL(18,2) DEFAULT 0,
-    TechnicalEvaluation NVARCHAR(100) DEFAULT N'مقبول أساسي',
+    TechnicalEvaluation NVARCHAR(100) DEFAULT N'تحت التقييم',
+    TechnicalStatus NVARCHAR(50) DEFAULT N'تحت التقييم',
+    ItemScore DECIMAL(5,2) DEFAULT 0,
+    CriteriaScores NVARCHAR(MAX) NULL,
+    CountryOfOrigin NVARCHAR(200) NULL,
+    RejectionReason NVARCHAR(500) NULL,
+    PracticeUnitPrice DECIMAL(18,2) NULL,
+    PracticeTotalPrice DECIMAL(18,2) NULL,
+    IsCancelled BIT DEFAULT 0,
+    IsAwarded BIT DEFAULT 0,
+    FinancialDiscountPercent DECIMAL(5,2) DEFAULT 0,
+    FinancialNotes NVARCHAR(500) NULL,
     Notes NVARCHAR(500)
 );
 CREATE NONCLUSTERED INDEX IX_BidItems_SubmissionId ON BidItems(SubmissionId);
@@ -485,6 +530,17 @@ CREATE TABLE Awardings (
     PurchaseOrderDate DATE,
     JournalDirectiveNo NVARCHAR(100) UNIQUE,
     JournalDirectiveDate DATE,
+    FinalGuaranteePaymentDate DATE NULL,
+    FinalGuaranteeReceiptNo NVARCHAR(100) NULL,
+    FinalGuaranteeCheckNo NVARCHAR(100) NULL,
+    FinalGuaranteeBankName NVARCHAR(200) NULL,
+    FinalGuaranteeLetterNo NVARCHAR(100) NULL,
+    FinalGuaranteeLetterIssueDate DATE NULL,
+    FinalGuaranteeLetterExpiryDate DATE NULL,
+    FinalGuaranteeLetterDuration NVARCHAR(100) NULL,
+    DeductionNoteSource NVARCHAR(250) NULL,
+    InstaPayRef NVARCHAR(100) NULL,
+    InitialToFinalDiff DECIMAL(18,2) DEFAULT 0,
     CreatedAt DATETIME DEFAULT GETDATE()
 );
 GO

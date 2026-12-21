@@ -506,21 +506,41 @@ app.get('/api/tenders', authenticateToken, async (req, res) => {
     const tenders = await query(`
       SELECT T.*, 
              ISNULL(T.TenderName, N.OperationName) AS OperationName,
-             ISNULL(T.OperationType, N.OperationType) AS OperationType,
+             CASE
+               WHEN ISNULL(T.OperationType, N.OperationType) LIKE N'%توريدات%' THEN N'توريدات'
+               WHEN ISNULL(T.OperationType, N.OperationType) LIKE N'%تعاقدات%' THEN N'تعاقدات'
+               WHEN ISNULL(T.OperationType, N.OperationType) LIKE N'%مقاولات%' THEN N'مقاولات'
+               WHEN ISNULL(T.OperationType, N.OperationType) LIKE N'%مزادات%' THEN N'مزادات'
+               ELSE ISNULL(T.OperationType, N.OperationType)
+             END AS OperationType,
              ISNULL(T.EstimatedValue, N.EstimatedValue) AS EstimatedValue,
              ISNULL(T.RequestingDepartment, N.RequestingDepartment) AS RequestingDepartment,
              N.BudgetHoldReference as ReqBudgetRef,
              ISNULL(T.SubmittalType, ISNULL(N.SubmittalType, N'مظروف واحد')) AS SubmittalType,
              ISNULL(T.TechnicalEvaluationMethod, ISNULL(N.TechnicalEvaluationMethod, N'مطابق أو غير مطابق')) AS TechnicalEvaluationMethod,
              ISNULL(T.MinPassingScore, ISNULL(N.MinPassingScore, 70)) AS MinPassingScore,
+             ISNULL(T.TotalEvaluationScore, ISNULL(N.TotalEvaluationScore, 100)) AS TotalEvaluationScore,
+             ISNULL(T.AllowSplitAwarding, ISNULL(N.AllowSplitAwarding, 0)) AS AllowSplitAwarding,
              ISNULL(T.OpeningSessionType, N'فني') AS OpeningSessionType,
+             (SELECT COUNT(*) FROM BidSubmissions BS WHERE BS.TenderId = T.TenderId AND BS.IsDeleted = 0) AS SubmissionsCount,
              N.OperationItems
       FROM Tenders T
       LEFT JOIN NeedsRequests N ON T.RequestId = N.RequestId
       WHERE T.IsDeleted = 0
       ORDER BY T.TenderId DESC
     `);
-    res.json(tenders);
+    // node-mssql returns an array when SELECT T.* shadows a column name with an alias
+    const normalized = tenders.map(row => {
+      const out = { ...row };
+      for (const k of Object.keys(out)) {
+        if (Array.isArray(out[k])) {
+          const nonNull = out[k].filter(v => v !== null && v !== undefined && v !== '');
+          out[k] = nonNull.length > 0 ? nonNull[nonNull.length - 1] : out[k][0];
+        }
+      }
+      return out;
+    });
+    res.json(normalized);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1081,8 +1101,34 @@ app.get('/api/tenders/:tenderId/submissions', authenticateToken, async (req, res
       ORDER BY S.SubmissionId ASC
     `, { tenderId });
 
+    const tenderItems = await query('SELECT * FROM TenderItems WHERE TenderId = @tenderId ORDER BY ItemNumber ASC', { tenderId });
+
     for (let sub of submissions) {
-      const itms = await query('SELECT * FROM BidItems WHERE SubmissionId = @submissionId', { submissionId: sub.SubmissionId });
+      let itms = await query('SELECT * FROM BidItems WHERE SubmissionId = @submissionId', { submissionId: sub.SubmissionId });
+      // Auto-populate BidItems from TenderItems if submission has none yet
+      if ((!itms || itms.length === 0) && tenderItems && tenderItems.length > 0) {
+        for (const ti of tenderItems) {
+          await query(`
+            INSERT INTO BidItems (
+              SubmissionId, TenderItemId, ItemName, UnitType, Quantity,
+              UnitPrice, TotalPrice, QuotedUnitPrice, TotalItemPrice,
+              TechnicalEvaluation, TechnicalStatus, Notes
+            ) VALUES (
+              @submissionId, @tenderItemId, @itemName, @unitType, @qty,
+              0, 0, 0, 0,
+              N'تحت التقييم', N'تحت التقييم', @notes
+            )
+          `, {
+            submissionId: sub.SubmissionId,
+            tenderItemId: ti.ItemId,
+            itemName: ti.ItemDescription,
+            unitType: ti.Unit || 'عدد',
+            qty: parseFloat(ti.EstimatedQuantity) || 1,
+            notes: null
+          });
+        }
+        itms = await query('SELECT * FROM BidItems WHERE SubmissionId = @submissionId', { submissionId: sub.SubmissionId });
+      }
       sub.items = (itms || []).map(bi => {
         let critScores = [];
         if (bi.CriteriaScores) {
@@ -1419,11 +1465,23 @@ app.get('/api/tenders/:tenderId/comparative-analysis', authenticateToken, async 
   }
 });
 
-// Evaluate Bids
+// Evaluate Bids (Comprehensive: Supplies, Contracts, Point System, Practices, Split Awarding, Recommendation)
 app.post('/api/tenders/:tenderId/evaluate', authenticateToken, requireRoles('Admin', 'CommitteeMember'), async (req, res) => {
   try {
     const { tenderId } = req.params;
-    const { evaluations, committeeRecommendation, winnerSubmissionId } = req.body;
+    const {
+      evaluations,
+      committeeRecommendation,
+      winnerSubmissionId,
+      evaluationPhase,
+      customRejectionReasons,
+      technicalCommitteeChair,
+      technicalCommitteeMembers,
+      practiceApplied,
+      practiceDate,
+      itemAwards,
+      finalize
+    } = req.body;
 
     if (evaluations && Array.isArray(evaluations)) {
       for (let ev of evaluations) {
@@ -1431,33 +1489,74 @@ app.post('/api/tenders/:tenderId/evaluate', authenticateToken, requireRoles('Adm
           UPDATE BidSubmissions
           SET TechnicalStatus = @technicalStatus,
               TechnicalScore = @technicalScore,
+              RawTechnicalScore = @rawTechnicalScore,
+              TechnicalScoreResult = @technicalScoreResult,
+              FinancialToTechnicalRatio = @financialToTechnicalRatio,
+              CountryOfOrigin = @countryOfOrigin,
+              PracticeTotalAmount = @practiceTotalAmount,
+              AcceptedItemsCount = @acceptedItemsCount,
+              TotalItemsCount = @totalItemsCount,
+              TechnicalAcceptancePercent = @technicalAcceptancePercent,
               RejectionReason = @rejectionReason,
-              TechnicalNotes = @technicalNotes
+              TechnicalNotes = @technicalNotes,
+              FinancialNotes = @financialNotes,
+              FinancialRank = @financialRank,
+              FinalRank = @finalRank
           WHERE SubmissionId = @submissionId
         `, {
           submissionId: ev.submissionId,
-          technicalStatus: ev.technicalStatus,
-          technicalScore: parseFloat(ev.technicalScore) || 0,
+          technicalStatus: ev.technicalStatus || 'تحت التقييم',
+          technicalScore: ev.technicalScore !== undefined && ev.technicalScore !== null && ev.technicalScore !== '' ? parseFloat(ev.technicalScore) : null,
+          rawTechnicalScore: ev.rawTechnicalScore !== undefined && ev.rawTechnicalScore !== null && ev.rawTechnicalScore !== '' ? parseFloat(ev.rawTechnicalScore) : null,
+          technicalScoreResult: ev.technicalScoreResult !== undefined && ev.technicalScoreResult !== null && ev.technicalScoreResult !== '' ? parseFloat(ev.technicalScoreResult) : null,
+          financialToTechnicalRatio: ev.financialToTechnicalRatio !== undefined && ev.financialToTechnicalRatio !== null && ev.financialToTechnicalRatio !== '' ? parseFloat(ev.financialToTechnicalRatio) : null,
+          countryOfOrigin: ev.countryOfOrigin || null,
+          practiceTotalAmount: ev.practiceTotalAmount !== undefined && ev.practiceTotalAmount !== null && ev.practiceTotalAmount !== '' ? parseFloat(ev.practiceTotalAmount) : null,
+          acceptedItemsCount: ev.acceptedItemsCount !== undefined ? parseInt(ev.acceptedItemsCount, 10) : null,
+          totalItemsCount: ev.totalItemsCount !== undefined ? parseInt(ev.totalItemsCount, 10) : null,
+          technicalAcceptancePercent: ev.technicalAcceptancePercent !== undefined && ev.technicalAcceptancePercent !== null ? parseFloat(ev.technicalAcceptancePercent) : null,
           rejectionReason: ev.rejectionReason || null,
-          technicalNotes: ev.technicalNotes || null
+          technicalNotes: ev.technicalNotes || null,
+          financialNotes: ev.financialNotes || null,
+          financialRank: ev.financialRank !== undefined && ev.financialRank !== null ? parseInt(ev.financialRank, 10) : null,
+          finalRank: ev.finalRank !== undefined && ev.finalRank !== null ? parseInt(ev.finalRank, 10) : null
         });
 
         // Update item evaluations if sent
         if (ev.items && Array.isArray(ev.items)) {
           for (let itm of ev.items) {
+            const bidItemId = itm.BidItemId || itm.bidItemId;
+            if (!bidItemId) continue;
             const critScores = itm.criteriaScores ? (typeof itm.criteriaScores === 'string' ? itm.criteriaScores : JSON.stringify(itm.criteriaScores)) : null;
+            const practiceUnit = itm.PracticeUnitPrice !== undefined && itm.PracticeUnitPrice !== null && itm.PracticeUnitPrice !== '' ? parseFloat(itm.PracticeUnitPrice) : null;
+            const qty = parseFloat(itm.Quantity || 0);
+            const practiceTotal = practiceUnit !== null ? Math.round(practiceUnit * qty * 100) / 100 : null;
             await query(`
               UPDATE BidItems
               SET TechnicalStatus = @techStatus,
+                  TechnicalEvaluation = @techEval,
                   ItemScore = @itemScore,
                   CriteriaScores = @criteriaScores,
+                  CountryOfOrigin = @countryOfOrigin,
+                  RejectionReason = @rejectionReason,
+                  PracticeUnitPrice = @practiceUnitPrice,
+                  PracticeTotalPrice = @practiceTotalPrice,
+                  IsCancelled = @isCancelled,
+                  IsAwarded = @isAwarded,
                   Notes = @notes
               WHERE BidItemId = @bidItemId
             `, {
-              bidItemId: itm.BidItemId || itm.bidItemId,
-              techStatus: itm.technicalStatus || itm.TechnicalStatus || 'مطابق',
+              bidItemId,
+              techStatus: itm.technicalStatus || itm.TechnicalStatus || 'تحت التقييم',
+              techEval: itm.TechnicalEvaluation || itm.technicalEvaluation || itm.TechnicalStatus || itm.technicalStatus || 'تحت التقييم',
               itemScore: parseFloat(itm.itemScore ?? itm.ItemScore) || 0,
               criteriaScores: critScores,
+              countryOfOrigin: itm.CountryOfOrigin || itm.countryOfOrigin || null,
+              rejectionReason: itm.RejectionReason || itm.rejectionReason || null,
+              practiceUnitPrice: practiceUnit,
+              practiceTotalPrice: practiceTotal,
+              isCancelled: itm.IsCancelled ? 1 : 0,
+              isAwarded: itm.IsAwarded ? 1 : 0,
               notes: itm.notes || itm.Notes || null
             });
           }
@@ -1465,10 +1564,253 @@ app.post('/api/tenders/:tenderId/evaluate', authenticateToken, requireRoles('Adm
       }
     }
 
-    await query("UPDATE Tenders SET Status = N'مبتوت' WHERE TenderId = @tenderId", { tenderId });
-    await logAudit(req, 'اعتماد محضر البت', 'شاشة البت', tenderId, `تم اعتماد تقييم البت الفني والمالي للعملية رقم ${tenderId}`);
+    // Update split-awarding item winners in TenderItems if provided
+    if (itemAwards && Array.isArray(itemAwards)) {
+      for (let ia of itemAwards) {
+        if (!ia.itemId) continue;
+        await query(`
+          UPDATE TenderItems
+          SET AwardedSubmissionId = @subId,
+              AwardedUnitPrice = @unitPrice,
+              AwardedTotalPrice = @totalPrice
+          WHERE ItemId = @itemId AND TenderId = @tenderId
+        `, {
+          itemId: ia.itemId,
+          tenderId,
+          subId: ia.submissionId || null,
+          unitPrice: ia.unitPrice !== undefined && ia.unitPrice !== null ? parseFloat(ia.unitPrice) : null,
+          totalPrice: ia.totalPrice !== undefined && ia.totalPrice !== null ? parseFloat(ia.totalPrice) : null
+        });
+      }
+    }
 
-    res.json({ message: 'تم إتمام عملية البت الفني والمالي واعتماد توصية اللجنة بنجاح', winnerSubmissionId });
+    const phaseToSave = finalize ? 'مبتوت' : (evaluationPhase || 'البت الفني');
+    const customReasonsJson = customRejectionReasons
+      ? (typeof customRejectionReasons === 'string' ? customRejectionReasons : JSON.stringify(customRejectionReasons))
+      : null;
+
+    await query(`
+      UPDATE Tenders
+      SET Status = @status,
+          EvaluationPhase = @phase,
+          CommitteeRecommendation = @rec,
+          WinnerSubmissionId = @winnerId,
+          CustomRejectionReasons = COALESCE(@customReasons, CustomRejectionReasons),
+          TechnicalCommitteeChair = COALESCE(@chair, TechnicalCommitteeChair),
+          TechnicalCommitteeMembers = COALESCE(@members, TechnicalCommitteeMembers),
+          PracticeApplied = @practiceApplied,
+          PracticeDate = @practiceDate
+      WHERE TenderId = @tenderId
+    `, {
+      tenderId,
+      status: finalize ? 'مبتوت' : (evaluationPhase === 'البت المالي' ? 'تحت البت المالي' : 'تحت البت الفني'),
+      phase: phaseToSave,
+      rec: committeeRecommendation !== undefined ? committeeRecommendation : null,
+      winnerId: winnerSubmissionId || null,
+      customReasons: customReasonsJson,
+      chair: technicalCommitteeChair || null,
+      members: technicalCommitteeMembers || null,
+      practiceApplied: practiceApplied ? 1 : 0,
+      practiceDate: practiceDate || null
+    });
+
+    await logAudit(req, finalize ? 'اعتماد محضر البت' : 'حفظ بيانات البت', 'شاشة البت', tenderId, `تم ${finalize ? 'اعتماد' : 'حفظ'} تقييم البت الفني والمالي للعملية رقم ${tenderId}`);
+
+    res.json({ message: finalize ? 'تم اعتماد محضر البت والتوصية بنجاح' : 'تم حفظ بيانات التقييم بنجاح', winnerSubmissionId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Save custom rejection/acceptance reasons immediately
+app.put('/api/tenders/:tenderId/custom-reasons', authenticateToken, requireRoles('Admin', 'CommitteeMember', 'TenderOfficer'), async (req, res) => {
+  try {
+    const { tenderId } = req.params;
+    const { reasons } = req.body;
+    const list = Array.isArray(reasons) ? reasons.filter(Boolean) : [];
+    await query('UPDATE Tenders SET CustomRejectionReasons = @reasons WHERE TenderId = @tenderId', {
+      reasons: JSON.stringify(list),
+      tenderId
+    });
+    res.json({ success: true, reasons: list });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Save Estimated Cost Table (المقايسة التثمينية) for a tender
+app.put('/api/tenders/:tenderId/estimated-items', authenticateToken, requireRoles('Admin', 'CommitteeMember', 'TenderOfficer'), async (req, res) => {
+  try {
+    const { tenderId } = req.params;
+    const { items } = req.body;
+    let totalEstimated = 0;
+
+    if (items && Array.isArray(items)) {
+      for (const item of items) {
+        const unitPrice = parseFloat(item.estimatedUnitPrice ?? item.EstimatedUnitPrice) || 0;
+        const qty = parseFloat(item.estimatedQuantity ?? item.EstimatedQuantity) || 0;
+        if (!item.IsCancelled) {
+          totalEstimated += unitPrice * qty;
+        }
+        await query(`
+          UPDATE TenderItems
+          SET EstimatedUnitPrice = @unitPrice
+          WHERE ItemId = @itemId AND TenderId = @tenderId
+        `, {
+          unitPrice,
+          itemId: item.itemId || item.ItemId,
+          tenderId
+        });
+      }
+    }
+
+    totalEstimated = Math.round(totalEstimated * 100) / 100;
+    await query('UPDATE Tenders SET EstimatedValue = @total WHERE TenderId = @tenderId', {
+      total: totalEstimated,
+      tenderId
+    });
+
+    await logAudit(req, 'تحديث المقايسة التثمينية', 'شاشة البت', tenderId, `تم تحديث أسعار المقايسة التثمينية بإجمالي ${totalEstimated}`);
+    res.json({ success: true, totalEstimated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Cancel whole contract tender OR selected supply items and return to NeedsRequests (مطلب البداية مرة أخرى)
+app.post('/api/tenders/:tenderId/cancel-return', authenticateToken, requireRoles('Admin', 'CommitteeMember', 'TenderOfficer'), async (req, res) => {
+  try {
+    const { tenderId } = req.params;
+    const { mode, itemIds, reason } = req.body; // mode: 'whole' (تعاقدات) | 'items' (توريدات)
+    const cancelReason = reason || 'إلغاء وإعادة للاحتياج من شاشة البت';
+
+    const tRows = await query('SELECT * FROM Tenders WHERE TenderId = @tenderId', { tenderId });
+    if (!tRows || tRows.length === 0) {
+      return res.status(404).json({ error: 'العملية غير موجودة' });
+    }
+    const tender = tRows[0];
+
+    if (mode === 'whole') {
+      await query(`
+        UPDATE Tenders
+        SET Status = N'ملغاة - معادة للاحتياج',
+            EvaluationPhase = N'ملغاة',
+            CancellationReason = @reason,
+            CancelledAt = GETDATE()
+        WHERE TenderId = @tenderId
+      `, { tenderId, reason: cancelReason });
+
+      if (tender.RequestId) {
+        await query(`
+          UPDATE NeedsRequests
+          SET Status = N'معلق',
+              WorkflowStatus = N'طلب جديد',
+              IsReturnedFromEvaluation = 1,
+              ReturnedFromTenderId = @tenderId,
+              ReturnedReason = @reason
+          WHERE RequestId = @reqId
+        `, { reqId: tender.RequestId, tenderId, reason: cancelReason });
+      }
+
+      await logAudit(req, 'إلغاء عملية وإعادتها للاحتياج', 'شاشة البت', tenderId, `تم إلغاء العملية (${tender.TenderNumber}) وإعادتها لشاشة طلب الاحتياج كمطلب بداية. السبب: ${cancelReason}`);
+      return res.json({ success: true, mode: 'whole', message: 'تم إلغاء العملية وإعادتها إلى شاشة طلب الاحتياج كمطلب البداية مرة أخرى.' });
+    }
+
+    if (mode === 'items' && Array.isArray(itemIds) && itemIds.length > 0) {
+      const cancelledItems = [];
+      for (const id of itemIds) {
+        const itRows = await query('SELECT * FROM TenderItems WHERE ItemId = @id AND TenderId = @tenderId', { id, tenderId });
+        if (itRows.length > 0) {
+          const it = itRows[0];
+          await query('UPDATE TenderItems SET IsCancelled = 1, CancelReason = @reason WHERE ItemId = @id AND TenderId = @tenderId', { id, tenderId, reason: cancelReason });
+          cancelledItems.push({
+            itemName: it.ItemDescription,
+            description: it.ItemDescription,
+            unit: it.Unit,
+            quantity: it.EstimatedQuantity,
+            unitPrice: it.EstimatedUnitPrice || 0,
+            notes: `بند معاد من عملية ${tender.TenderNumber} - ${cancelReason}`
+          });
+        }
+      }
+
+      if (cancelledItems.length > 0) {
+        const estSum = cancelledItems.reduce((s, x) => s + (parseFloat(x.unitPrice || 0) * parseFloat(x.quantity || 1)), 0);
+        const insRes = await query(`
+          INSERT INTO NeedsRequests (
+            OperationName, OperationType, EstimatedValue, RequestingDepartment, FiscalYear,
+            ReservationType, SubmittalType, Status, WorkflowStatus, IsDeleted,
+            OperationItems, IsReturnedFromEvaluation, ReturnedFromTenderId, ReturnedReason, TechnicalEvaluationMethod
+          ) VALUES (
+            @opName, N'توريدات', @estVal, @dept, @fy,
+            @resType, @subType, N'معلق', N'طلب جديد', 0,
+            @opItems, 1, @tenderId, @reason, N'مطابق أو غير مطابق'
+          )
+        `, {
+          opName: `بنود معادة من عملية (${tender.TenderNumber}) - ${tender.TenderName || ''}`,
+          estVal: estSum,
+          dept: tender.RequestingDepartment || 'الإدارة الطالبة',
+          fy: tender.FiscalYear || '2025/2026',
+          resType: tender.ReservationType || 'موازنة الشركة',
+          subType: tender.SubmittalType || 'مظروفيين',
+          opItems: JSON.stringify(cancelledItems),
+          tenderId,
+          reason: cancelReason
+        });
+
+        await logAudit(req, 'إلغاء بنود وإعادتها للاحتياج', 'شاشة البت', tenderId, `تم إلغاء (${cancelledItems.length}) بنود من العملية (${tender.TenderNumber}) وإعادتها إلى طلب الاحتياج رقم ${insRes.lastID}`);
+        return res.json({
+          success: true,
+          mode: 'items',
+          returnedCount: cancelledItems.length,
+          newRequestId: insRes.lastID,
+          message: `تم إلغاء (${cancelledItems.length}) بنود وإعادتها إلى شاشة طلب الاحتياج كمطلب البداية مرة أخرى.`
+        });
+      }
+    }
+
+    res.status(400).json({ error: 'بيانات الإلغاء غير مكتملة' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PDF Report 1: Operations count in Technical vs Financial Evaluation
+app.get('/api/reports/evaluation-summary', authenticateToken, async (req, res) => {
+  try {
+    const rows = await query(`
+      SELECT T.TenderId, T.TenderNumber, ISNULL(T.TenderName, N.OperationName) AS OperationName,
+             ISNULL(T.OperationType, N.OperationType) AS OperationType,
+             T.Status, T.EvaluationPhase, T.FiscalYear, T.EnvelopeOpeningDate,
+             (SELECT COUNT(*) FROM BidSubmissions BS WHERE BS.TenderId = T.TenderId AND BS.IsDeleted = 0) AS SubmissionsCount,
+             (SELECT COUNT(*) FROM BidSubmissions BS WHERE BS.TenderId = T.TenderId AND BS.IsDeleted = 0 AND BS.TechnicalStatus LIKE N'مقبول%') AS AcceptedCount,
+             (SELECT COUNT(*) FROM BidSubmissions BS WHERE BS.TenderId = T.TenderId AND BS.IsDeleted = 0 AND BS.TechnicalStatus = N'تحت التقييم') AS UnderTechCount
+      FROM Tenders T
+      LEFT JOIN NeedsRequests N ON T.RequestId = N.RequestId
+      WHERE T.IsDeleted = 0
+      ORDER BY T.TenderId DESC
+    `);
+
+    const summary = rows.map(r => {
+      const isCancelled = (r.Status || '').includes('ملغاة');
+      const isAwarded = ['مبتوت', 'مسند', 'مكتمل التوريد والتسليم'].includes(r.Status);
+      const underTech = !isCancelled && !isAwarded && (r.EvaluationPhase === 'البت الفني' || r.UnderTechCount > 0 || !r.EvaluationPhase);
+      const underFin = !isCancelled && !isAwarded && !underTech && r.EvaluationPhase === 'البت المالي';
+      return {
+        ...r,
+        isUnderTechnical: underTech,
+        isUnderFinancial: underFin
+      };
+    });
+
+    res.json({
+      rows: summary,
+      totals: {
+        underTechnical: summary.filter(x => x.isUnderTechnical).length,
+        underFinancial: summary.filter(x => x.isUnderFinancial).length,
+        total: summary.length
+      }
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1488,36 +1830,54 @@ app.post('/api/awardings', authenticateToken, requireRoles('Admin', 'FinancialAu
   try {
     const {
       tenderId, winnerSubmissionId, awardedAmount, authorityApprovalDate,
-      reservationConfirmDate, budgetSource, finalGuaranteePaymentMethod, numOfPages, awardDate
+      reservationConfirmDate, budgetSource, finalGuaranteePaymentMethod, numOfPages, awardDate,
+      finalGuaranteePaymentDate, finalGuaranteeReceiptNo, finalGuaranteeCheckNo,
+      finalGuaranteeBankName, finalGuaranteeLetterNo, finalGuaranteeLetterIssueDate,
+      finalGuaranteeLetterExpiryDate, finalGuaranteeLetterDuration, deductionNoteSource,
+      instaPayRef, initialToFinalDiff
     } = req.body;
 
     const tenderObj = await query(`
-      SELECT T.*, N.OperationType, N.FiscalYear, N.OperationName
+      SELECT T.*,
+             ISNULL(T.OperationType, N.OperationType) AS ResolvedOperationType,
+             ISNULL(T.FiscalYear, N.FiscalYear) AS ResolvedFiscalYear,
+             ISNULL(T.TenderName, N.OperationName) AS ResolvedOperationName
       FROM Tenders T
       LEFT JOIN NeedsRequests N ON T.RequestId = N.RequestId
       WHERE T.TenderId = @tenderId
-    `, { tenderId });
+    `, { tenderId: parseInt(tenderId, 10) });
 
     if (!tenderObj || tenderObj.length === 0) {
       return res.status(404).json({ error: 'العملية غير موجودة' });
     }
 
     const tData = tenderObj[0];
-    const subObj = await query('SELECT S.*, V.VendorId, V.CompanyName FROM BidSubmissions S JOIN Vendors V ON S.VendorId = V.VendorId WHERE S.SubmissionId = @winnerSubmissionId', { winnerSubmissionId });
+    const resolvedOpType = Array.isArray(tData.ResolvedOperationType) ? tData.ResolvedOperationType.find(Boolean) : tData.ResolvedOperationType;
+    const resolvedFiscalYear = (Array.isArray(tData.ResolvedFiscalYear) ? tData.ResolvedFiscalYear.find(Boolean) : tData.ResolvedFiscalYear) || '2025/2026';
+
+    const subObj = await query(`
+      SELECT S.*, V.CompanyName
+      FROM BidSubmissions S
+      JOIN Vendors V ON S.VendorId = V.VendorId
+      WHERE S.SubmissionId = @winnerSubmissionId
+    `, { winnerSubmissionId: parseInt(winnerSubmissionId, 10) });
     if (!subObj || subObj.length === 0) {
       return res.status(404).json({ error: 'عطاء الترسية غير موجود' });
     }
     const winnerVendor = subObj[0];
+    const vendorIdInt = parseInt(Array.isArray(winnerVendor.VendorId) ? winnerVendor.VendorId[0] : winnerVendor.VendorId, 10);
+    const tenderIdInt = parseInt(Array.isArray(tData.TenderId) ? tData.TenderId[0] : tenderId, 10);
+    const winnerSubIdInt = parseInt(winnerSubmissionId, 10);
 
-    const isSupply = tData.OperationType === 'توريدات';
+    const isSupply = String(resolvedOpType || '').includes('توريدات');
     const awardDateStr = awardDate || new Date().toISOString().split('T')[0];
     
     // Core Business Logic: 5% Insurance Rule & 10 Days Deadline & Tafqeet
     const deductions = calculateAwardDeductions(awardedAmount, isSupply, numOfPages || 10, awardDateStr);
 
     const poCount = (await query('SELECT COUNT(*) as count FROM Awardings'))[0].count + 1;
-    const purchaseOrderNo = `PO-${poCount}/${tData.FiscalYear}`;
-    const journalDirectiveNo = `JD-${poCount}/${tData.FiscalYear}`;
+    const purchaseOrderNo = `PO-${poCount}/${resolvedFiscalYear}`;
+    const journalDirectiveNo = `JD-${poCount}/${resolvedFiscalYear}`;
 
     await query(`
       INSERT INTO Awardings (
@@ -1525,20 +1885,28 @@ app.post('/api/awardings', authenticateToken, requireRoles('Admin', 'FinancialAu
         AuthorityApprovalDate, ReservationConfirmDate, BudgetSource, FinalGuaranteeAmount,
         FinalGuaranteeTafqeet, FinalGuaranteeStatus, FinalGuaranteePaymentMethod, ContractSigningDeadline,
         EngineeringStamp, AppliedStamp, DevelopmentStamp, ExtensionStamp, FederationFee,
-        ShaheedStamp, TahyaMisrFund, PostalTransferFee, TotalDeductions, NetAwardAmount,
-        PurchaseOrderNo, PurchaseOrderDate, JournalDirectiveNo, JournalDirectiveDate
+        ShaheedStamp, TahyaMisrFund, PostalTransferFee,
+        PurchaseOrderNo, PurchaseOrderDate, JournalDirectiveNo, JournalDirectiveDate,
+        FinalGuaranteePaymentDate, FinalGuaranteeReceiptNo, FinalGuaranteeCheckNo,
+        FinalGuaranteeBankName, FinalGuaranteeLetterNo, FinalGuaranteeLetterIssueDate,
+        FinalGuaranteeLetterExpiryDate, FinalGuaranteeLetterDuration, DeductionNoteSource,
+        InstaPayRef, InitialToFinalDiff
       ) VALUES (
         @tenderId, @winnerSubmissionId, @vendorId, @awardDateStr, @awardedAmount, @awardedAmountTafqeet,
         @authorityApprovalDate, @reservationConfirmDate, @budgetSource, @finalGuaranteeAmount,
         @finalGuaranteeTafqeet, N'قيد السداد', @finalGuaranteePaymentMethod, @contractSigningDeadline,
         @engineeringStamp, @appliedStamp, @developmentStamp, @extensionStamp, @federationFee,
-        @shaheedStamp, @tahyaMisrFund, @postalTransferFee, @totalDeductions, @netAwardAmount,
-        @purchaseOrderNo, @awardDateStr, @journalDirectiveNo, @awardDateStr
+        @shaheedStamp, @tahyaMisrFund, @postalTransferFee,
+        @purchaseOrderNo, @awardDateStr, @journalDirectiveNo, @awardDateStr,
+        @fgPayDate, @fgReceiptNo, @fgCheckNo,
+        @fgBankName, @fgLetterNo, @fgLetterIssueDate,
+        @fgLetterExpiryDate, @fgLetterDuration, @dedNoteSource,
+        @instaPayRef, @initToFinalDiff
       )
     `, {
-      tenderId,
-      winnerSubmissionId,
-      vendorId: winnerVendor.VendorId,
+      tenderId: tenderIdInt,
+      winnerSubmissionId: winnerSubIdInt,
+      vendorId: vendorIdInt,
       awardDateStr,
       awardedAmount: deductions.awardedAmount,
       awardedAmountTafqeet: deductions.awardedAmountTafqeet,
@@ -1557,10 +1925,19 @@ app.post('/api/awardings', authenticateToken, requireRoles('Admin', 'FinancialAu
       shaheedStamp: deductions.shaheedStamp,
       tahyaMisrFund: deductions.tahyaMisrFund,
       postalTransferFee: deductions.postalTransferFee,
-      totalDeductions: deductions.totalDeductions,
-      netAwardAmount: deductions.netAwardAmount,
       purchaseOrderNo,
-      journalDirectiveNo
+      journalDirectiveNo,
+      fgPayDate: finalGuaranteePaymentDate || null,
+      fgReceiptNo: finalGuaranteeReceiptNo || null,
+      fgCheckNo: finalGuaranteeCheckNo || null,
+      fgBankName: finalGuaranteeBankName || null,
+      fgLetterNo: finalGuaranteeLetterNo || null,
+      fgLetterIssueDate: finalGuaranteeLetterIssueDate || null,
+      fgLetterExpiryDate: finalGuaranteeLetterExpiryDate || null,
+      fgLetterDuration: finalGuaranteeLetterDuration || null,
+      dedNoteSource: deductionNoteSource || null,
+      instaPayRef: instaPayRef || null,
+      initToFinalDiff: initialToFinalDiff !== undefined && initialToFinalDiff !== null ? parseFloat(initialToFinalDiff) : 0
     });
 
     // Automated Accounting Entries Generation (STEP 5 Integration)
@@ -1580,8 +1957,8 @@ app.post('/api/awardings', authenticateToken, requireRoles('Admin', 'FinancialAu
         @creditCode, @creditName, @amount, @tafqeet, @voucher, @txDate, @notes
       )
     `, {
-      tenderId,
-      vendorId: winnerVendor.VendorId,
+      tenderId: tenderIdInt,
+      vendorId: vendorIdInt,
       type: transferEntry.type,
       debitCode: transferEntry.debitAccountCode,
       debitName: transferEntry.debitAccountName,
@@ -1609,8 +1986,8 @@ app.post('/api/awardings', authenticateToken, requireRoles('Admin', 'FinancialAu
         @creditCode, @creditName, @amount, @tafqeet, @voucher, @txDate, @notes
       )
     `, {
-      tenderId,
-      vendorId: winnerVendor.VendorId,
+      tenderId: tenderIdInt,
+      vendorId: vendorIdInt,
       type: deductionsEntry.type,
       debitCode: deductionsEntry.debitAccountCode,
       debitName: deductionsEntry.debitAccountName,

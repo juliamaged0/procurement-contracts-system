@@ -2003,6 +2003,14 @@ export default function NeedsRequest() {
                         <td className="p-3">
                           <div className="font-bold text-slate-800 text-sm flex items-center gap-2">
                             <span>{req.OperationName}</span>
+                            {Boolean(req.IsReturnedFromEvaluation) && (
+                              <span
+                                className="inline-flex items-center text-[10px] text-amber-800 bg-amber-50 border border-amber-300 px-1.5 py-0.5 rounded font-bold"
+                                title={req.ReturnedReason || 'معاد من شاشة البت'}
+                              >
+                                مطلب البداية مرة أخرى (معاد من البت)
+                              </span>
+                            )}
                             {req.SpecsFileName && (
                               <span className="inline-flex items-center gap-0.5 text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-medium" title={req.SpecsFileName}>
                                 <Paperclip className="w-2.5 h-2.5" />

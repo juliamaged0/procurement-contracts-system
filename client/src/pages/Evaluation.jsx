@@ -1,27 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
-import { 
-  CheckCircle2, 
-  Award, 
-  FileText, 
-  TrendingDown, 
-  Printer, 
-  HelpCircle,
-  AlertTriangle,
-  FolderOpen,
-  Layers,
-  ChevronDown,
-  ChevronUp,
-  X,
-  Building2,
-  Lock,
-  Unlock,
-  Check,
-  Percent,
-  Calculator,
-  ShieldCheck,
-  ShieldAlert
-} from 'lucide-react';
+import { Printer, Save, RotateCcw, Plus, FileText, CheckCircle2 } from 'lucide-react';
+import EvaluationReports from '../components/EvaluationReports';
+
+const DEFAULT_SUPPLY_STATUSES = [
+  'مقبول',
+  'مقبول أساسي',
+  'مقبول مرادف',
+  'مقبول مرادف 1',
+  'مقبول مرادف 2',
+  'مقبول مرادف 3',
+  'مرفوض بلد منشأ',
+  'مرفوض فنيا لعدم التوافق مع أعمال الصرف الصحي',
+  'مرفوض فنيا لعدم إثبات كفاءة سابقا',
+  'مرفوض مخالف لكراسة الشروط و المواصفات'
+];
+
+const CONTRACT_ACCEPTANCE_OPTIONS = [
+  'مقبول',
+  'مقبول مرادف',
+  'مقبول أساسي',
+  'مقبول مرادف 1',
+  'مرفوض فنيا'
+];
+
+const isAcceptedText = (val) => typeof val === 'string' && val.startsWith('مقبول');
+const isRejectedText = (val) => typeof val === 'string' && val.includes('مرفوض');
+const isDecided = (val) => isAcceptedText(val) || isRejectedText(val);
 
 export default function Evaluation() {
   const [tenders, setTenders] = useState([]);
@@ -29,17 +34,35 @@ export default function Evaluation() {
   const [submissions, setSubmissions] = useState([]);
   const [tenderItems, setTenderItems] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
 
-  // Phase Tab for Evaluation: 'technical' | 'financial_awarding'
-  const [evalPhase, setEvalPhase] = useState('technical');
+  // Main tabs: 'technical' | 'financial' | 'reports'
+  const [activeTab, setActiveTab] = useState('technical');
 
-  // Currently inspected bid for detailed item evaluation (واحد واحد)
+  // Selected bid for technical inspection
   const [activeBidId, setActiveBidId] = useState(null);
 
-  // Committee final decision state
-  const [committeeRecommendation, setCommitteeRecommendation] = useState('');
+  // Custom supply rejection reasons (editable & saved in DB)
+  const [customReasons, setCustomReasons] = useState([]);
+  const [newReasonText, setNewReasonText] = useState('');
+
+  // Cancelled supply item IDs selected by user to return to NeedsRequests
+  const [cancelledSupplyItemIds, setCancelledSupplyItemIds] = useState([]);
+  const [cancelReason, setCancelReason] = useState('');
+
+  // Split awarding map: { [tenderItemId]: submissionId }
+  const [itemAwards, setItemAwards] = useState({});
+
+  // Final decision state
   const [winnerSubmissionId, setWinnerSubmissionId] = useState('');
-  const [showMemoModal, setShowMemoModal] = useState(false);
+  const [committeeRecommendation, setCommitteeRecommendation] = useState('');
+  const [committeeChair, setCommitteeChair] = useState('');
+  const [committeeMembers, setCommitteeMembers] = useState('');
+
+  // Practice mode (ممارسات)
+  const [practiceEnabled, setPracticeEnabled] = useState(false);
+  const [practiceDate, setPracticeDate] = useState('');
 
   useEffect(() => {
     fetchTenders();
@@ -57,7 +80,9 @@ export default function Evaluation() {
       const res = await axios.get('/api/tenders');
       const list = res.data || [];
       setTenders(list);
-      if (list.length > 0) setSelectedTenderId(list[0].TenderId);
+      if (list.length > 0 && !selectedTenderId) {
+        setSelectedTenderId(String(list[0].TenderId));
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -68,31 +93,51 @@ export default function Evaluation() {
   const loadTenderDetails = async (tenderId) => {
     try {
       setLoading(true);
+      setStatusMessage('');
       const [sRes, iRes] = await Promise.all([
         axios.get(`/api/tenders/${tenderId}/submissions`),
         axios.get(`/api/tenders/${tenderId}/items`)
       ]);
+
       const subs = sRes.data || [];
-      setTenderItems(iRes.data || []);
-
-      // Auto sort by financial amount
-      subs.sort((a, b) => parseFloat(a.FinancialTotalAmount || 0) - parseFloat(b.FinancialTotalAmount || 0));
+      const items = iRes.data || [];
       setSubmissions(subs);
+      setTenderItems(items);
+      setCancelledSupplyItemIds([]);
 
-      // Set default winner to first technically accepted bid
-      const accepted = subs.filter(s => s.TechnicalStatus?.startsWith('مقبول'));
-      if (accepted.length > 0) {
-        setWinnerSubmissionId(accepted[0].SubmissionId);
-        setCommitteeRecommendation(
-          `توصي لجنة البت بالترسية على شركة (${accepted[0].CompanyName}) بصفتها صاحب العطاء الأقل سعراً والمقبول فنياً بنسبة استيفاء مطابقة للشروط والمواصفات بإجمالي قدره (${accepted[0].FinancialTotalAmount?.toLocaleString()} ج.م).`
-        );
-      } else if (subs.length > 0) {
-        setWinnerSubmissionId(subs[0].SubmissionId);
-      }
+      const currentTender = tenders.find(t => String(t.TenderId) === String(tenderId));
+      setCommitteeRecommendation(currentTender?.CommitteeRecommendation || '');
+      setWinnerSubmissionId(currentTender?.WinnerSubmissionId ? String(currentTender.WinnerSubmissionId) : '');
+      setCommitteeChair(currentTender?.TechnicalCommitteeChair || '');
+      setCommitteeMembers(currentTender?.TechnicalCommitteeMembers || '');
+      setPracticeDate(currentTender?.PracticeDate ? String(currentTender.PracticeDate).slice(0, 10) : '');
 
-      if (subs.length > 0 && !activeBidId) {
-        setActiveBidId(subs[0].SubmissionId);
+      const isPracticeTender = (currentTender?.TenderMethod || '').includes('ممارسة');
+      setPracticeEnabled(Boolean(currentTender?.PracticeApplied) || isPracticeTender);
+
+      // Parse custom rejection reasons
+      let parsedReasons = [];
+      if (currentTender?.CustomRejectionReasons) {
+        try {
+          parsedReasons = typeof currentTender.CustomRejectionReasons === 'string'
+            ? JSON.parse(currentTender.CustomRejectionReasons)
+            : currentTender.CustomRejectionReasons;
+        } catch {
+          parsedReasons = [];
+        }
       }
+      setCustomReasons(Array.isArray(parsedReasons) ? parsedReasons : []);
+
+      // Load existing split item awards
+      const awardsMap = {};
+      items.forEach(it => {
+        if (it.AwardedSubmissionId) {
+          awardsMap[it.ItemId] = String(it.AwardedSubmissionId);
+        }
+      });
+      setItemAwards(awardsMap);
+
+      setActiveBidId(subs.length > 0 ? subs[0].SubmissionId : null);
     } catch (err) {
       console.error(err);
     } finally {
@@ -100,439 +145,857 @@ export default function Evaluation() {
     }
   };
 
-  const selectedTender = tenders.find(t => t.TenderId == selectedTenderId);
-  const isTwoEnvelopes = selectedTender?.SubmittalType === 'مظروفيين' || selectedTender?.SubmittalType === 'مظروفين';
-  const isPointSystem = selectedTender?.TechnicalEvaluationMethod === 'نظام نقاط';
+  // Tenders completed from التفريغ (have submissions or opening session recorded)
+  const completedFromOpeningTenders = useMemo(() => {
+    return tenders.filter(t => (parseInt(t.SubmissionsCount || 0, 10) > 0) || t.OpeningSessionType === 'مكتمل' || t.OpeningSessionType === 'مالي');
+  }, [tenders]);
+
+  const selectedTender = tenders.find(t => String(t.TenderId) === String(selectedTenderId));
+  // Normalize OperationType safely (handles string or array from node-mssql duplicate alias)
+  const rawOpVal = Array.isArray(selectedTender?.OperationType)
+    ? selectedTender.OperationType.find(Boolean)
+    : selectedTender?.OperationType;
+  const rawOpType = String(rawOpVal || 'توريدات').trim();
+  const opType = rawOpType.includes('توريدات')
+    ? 'توريدات'
+    : rawOpType.includes('تعاقدات')
+    ? 'تعاقدات'
+    : rawOpType.includes('مقاولات')
+    ? 'مقاولات'
+    : rawOpType.includes('مزادات')
+    ? 'مزادات'
+    : rawOpType;
+  const isSupplies = opType === 'توريدات';
+  const isContracts = !isSupplies;
+  const isPointSystem =
+    selectedTender?.TechnicalEvaluationMethod === 'نظام نقاط' ||
+    selectedTender?.TechnicalEvaluationMethod === 'نظام النقاط';
+  const isPracticeMethod = (selectedTender?.TenderMethod || '').includes('ممارسة');
+  const allowSplit = Boolean(
+    selectedTender?.AllowSplitAwarding === true ||
+    selectedTender?.AllowSplitAwarding === 1 ||
+    selectedTender?.AllowSplitAwarding === '1' ||
+    selectedTender?.AllowSplitAwarding === 'true'
+  );
+  const totalEvalScore = parseFloat(selectedTender?.TotalEvaluationScore) || 100;
   const minPassingScore = parseFloat(selectedTender?.MinPassingScore) || 70;
 
-  // Active inspected submission
   const activeBid = submissions.find(s => s.SubmissionId === activeBidId);
 
-  // Change technical status of submission
-  const handleStatusChange = (submissionId, newStatus) => {
-    const updated = submissions.map(s => {
-      if (s.SubmissionId === submissionId) {
-        return { ...s, TechnicalStatus: newStatus };
-      }
-      return s;
+  // Supply dropdown options including user-added custom reasons
+  const allSupplyStatusOptions = useMemo(() => {
+    const merged = [...DEFAULT_SUPPLY_STATUSES];
+    customReasons.forEach(r => {
+      if (r && !merged.includes(r)) merged.push(r);
     });
-    setSubmissions(updated);
-  };
+    return merged;
+  }, [customReasons]);
 
-  // Change Item-level technical compliance
-  const handleItemComplianceChange = (submissionId, itemId, status) => {
-    const updated = submissions.map(s => {
-      if (s.SubmissionId === submissionId) {
-        const updatedItems = (s.items || []).map(it => {
-          if (it.BidItemId === itemId || it.TenderItemId === itemId) {
-            return { ...it, TechnicalStatus: status, technicalStatus: status };
-          }
-          return it;
-        });
-
-        // Re-evaluate submission status if Pass/Fail
-        let overallStatus = s.TechnicalStatus;
-        if (!isPointSystem) {
-          const hasFail = updatedItems.some(it => (it.TechnicalStatus || it.technicalStatus) === 'غير مطابق');
-          overallStatus = hasFail ? 'مرفوض فنياً لعدم مطابقة المواصفات' : 'مقبول أساسي';
-        }
-
-        return { ...s, items: updatedItems, TechnicalStatus: overallStatus };
+  const handleAddCustomReason = async () => {
+    const trimmed = newReasonText.trim();
+    if (!trimmed) {
+      setStatusMessage('اكتب السبب أولاً ثم اضغط إضافة.');
+      return;
+    }
+    if (allSupplyStatusOptions.includes(trimmed)) {
+      setStatusMessage(`السبب "${trimmed}" موجود بالفعل في قائمة القبول الفني.`);
+      setNewReasonText('');
+      return;
+    }
+    const nextList = [...customReasons, trimmed];
+    setCustomReasons(nextList);
+    setNewReasonText('');
+    setStatusMessage(`تم إضافة السبب "${trimmed}" وأصبح متاحاً في قائمة القبول الفني.`);
+    if (selectedTenderId) {
+      try {
+        await axios.put(`/api/tenders/${selectedTenderId}/custom-reasons`, { reasons: nextList });
+      } catch (e) {
+        console.error('Failed to persist custom reason:', e);
       }
-      return s;
-    });
-    setSubmissions(updated);
-  };
-
-  // Change Item-level Criteria Score in Point System
-  const handleItemCriteriaScore = (submissionId, itemId, critIdx, scoreVal) => {
-    const updated = submissions.map(s => {
-      if (s.SubmissionId === submissionId) {
-        const updatedItems = (s.items || []).map(it => {
-          if (it.BidItemId === itemId || it.TenderItemId === itemId) {
-            const critScores = [...(it.criteriaScores || [])];
-            if (critScores[critIdx]) {
-              const max = parseFloat(critScores[critIdx].maxScore) || 25;
-              critScores[critIdx].score = Math.min(Math.max(parseFloat(scoreVal) || 0, 0), max);
-            }
-            const newItemScore = critScores.reduce((sum, c) => sum + (parseFloat(c.score) || 0), 0);
-            return { ...it, criteriaScores: critScores, ItemScore: newItemScore, itemScore: newItemScore };
-          }
-          return it;
-        });
-
-        // Re-calculate overall submission score
-        let totalScore = 0;
-        if (updatedItems.length > 0) {
-          totalScore = updatedItems.reduce((acc, it) => acc + (parseFloat(it.itemScore || it.ItemScore) || 0), 0) / updatedItems.length;
-        }
-        totalScore = Math.round(totalScore * 10) / 10;
-        const overallStatus = totalScore >= minPassingScore ? 'مقبول أساسي' : 'مرفوض فنياً لعدم اجتياز نقاط التقييم';
-
-        return {
-          ...s,
-          items: updatedItems,
-          TechnicalScore: totalScore,
-          TechnicalStatus: overallStatus
-        };
-      }
-      return s;
-    });
-    setSubmissions(updated);
-  };
-
-  // Save all evaluation decisions to backend
-  const handleSaveEvaluation = async () => {
-    if (!selectedTenderId) return;
-
-    try {
-      const evaluations = submissions.map(s => ({
-        submissionId: s.SubmissionId,
-        technicalStatus: s.TechnicalStatus,
-        technicalScore: s.TechnicalScore || 100,
-        rejectionReason: s.TechnicalStatus?.includes('مرفوض') ? s.TechnicalStatus : null,
-        items: s.items || []
-      }));
-
-      await axios.post(`/api/tenders/${selectedTenderId}/evaluate`, {
-        evaluations,
-        committeeRecommendation,
-        winnerSubmissionId
-      });
-
-      alert('تم اعتماد قرار وتوصية لجنة البت الفني والمالي بنجاح 🎯');
-      loadTenderDetails(selectedTenderId);
-    } catch (err) {
-      alert('خطأ أثناء حفظ البت: ' + (err.response?.data?.error || err.message));
     }
   };
 
-  // Accepted bids vs Rejected
-  const acceptedSubmissions = submissions.filter(s => s.TechnicalStatus?.startsWith('مقبول'));
-  const rejectedSubmissions = submissions.filter(s => s.TechnicalStatus?.includes('مرفوض'));
-  const winnerBid = submissions.find(s => s.SubmissionId == winnerSubmissionId);
+  const handleRemoveCustomReason = async (reason) => {
+    const nextList = customReasons.filter(r => r !== reason);
+    setCustomReasons(nextList);
+    if (selectedTenderId) {
+      try {
+        await axios.put(`/api/tenders/${selectedTenderId}/custom-reasons`, { reasons: nextList });
+      } catch (e) {
+        console.error('Failed to remove custom reason:', e);
+      }
+    }
+  };
+
+  // Estimated Cost Table total (المقايسة التثمينية)
+  const estimatedCostTotal = useMemo(() => {
+    return tenderItems
+      .filter(it => !it.IsCancelled)
+      .reduce((sum, it) => sum + (parseFloat(it.EstimatedUnitPrice) || 0) * (parseFloat(it.EstimatedQuantity) || 0), 0);
+  }, [tenderItems]);
+
+  const handleEstimatedPriceChange = (itemId, unitPriceVal) => {
+    setTenderItems(prev => prev.map(it => {
+      if (it.ItemId === itemId) {
+        return { ...it, EstimatedUnitPrice: unitPriceVal };
+      }
+      return it;
+    }));
+  };
+
+  const handleSaveEstimatedCost = async () => {
+    if (!selectedTenderId) return;
+    try {
+      setSaving(true);
+      const res = await axios.put(`/api/tenders/${selectedTenderId}/estimated-items`, {
+        items: tenderItems.map(it => ({
+          itemId: it.ItemId,
+          estimatedUnitPrice: parseFloat(it.EstimatedUnitPrice) || 0,
+          estimatedQuantity: parseFloat(it.EstimatedQuantity) || 0,
+          IsCancelled: it.IsCancelled
+        }))
+      });
+      setTenders(prev => prev.map(t => String(t.TenderId) === String(selectedTenderId) ? { ...t, EstimatedValue: res.data.totalEstimated } : t));
+      setStatusMessage(`تم حفظ المقايسة التثمينية بإجمالي ${Number(res.data.totalEstimated || 0).toLocaleString()} ج.م`);
+    } catch (err) {
+      alert('خطأ أثناء حفظ المقايسة التثمينية: ' + (err.response?.data?.error || err.message));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Helper: compute supply acceptance summary for a bid
+  // ONLY reads explicit TechnicalStatus (never falls back to legacy default TechnicalEvaluation = 'مقبول أساسي')
+  const getSupplyAcceptanceSummary = (sub) => {
+    const items = (sub?.items || []).filter(it => !it.IsCancelled);
+    const total = items.length;
+    if (total === 0) return { accepted: 0, rejected: 0, undecided: 0, total: 0, percent: 0 };
+    const accepted = items.filter(it => isAcceptedText(it.TechnicalStatus)).length;
+    const rejected = items.filter(it => isRejectedText(it.TechnicalStatus)).length;
+    const undecided = total - accepted - rejected;
+    const percent = Math.round((accepted / total) * 1000) / 10;
+    return { accepted, rejected, undecided, total, percent };
+  };
+
+  // Update supply item technical acceptance
+  const handleSupplyItemStatusChange = (submissionId, bidItemId, newStatus) => {
+    setSubmissions(prev => prev.map(s => {
+      if (s.SubmissionId !== submissionId) return s;
+      const updatedItems = (s.items || []).map(it => {
+        if (it.BidItemId === bidItemId) {
+          return {
+            ...it,
+            TechnicalStatus: newStatus,
+            TechnicalEvaluation: newStatus,
+            RejectionReason: isRejectedText(newStatus) ? newStatus : ''
+          };
+        }
+        return it;
+      });
+      const activeItems = updatedItems.filter(it => !it.IsCancelled);
+      const acceptedCount = activeItems.filter(it => isAcceptedText(it.TechnicalStatus)).length;
+      const rejectedCount = activeItems.filter(it => isRejectedText(it.TechnicalStatus)).length;
+      const undecidedCount = activeItems.length - acceptedCount - rejectedCount;
+
+      // Only decide overall status when ALL active items have been explicitly evaluated
+      let overallStatus = 'تحت التقييم';
+      if (activeItems.length > 0 && undecidedCount === 0) {
+        if (acceptedCount > 0 && rejectedCount === 0) overallStatus = 'مقبول';
+        else if (acceptedCount > 0 && rejectedCount > 0) overallStatus = 'مقبول جزئيا';
+        else if (rejectedCount > 0 && acceptedCount === 0) overallStatus = 'مرفوض فنيا';
+      }
+
+      const pct = activeItems.length > 0 ? Math.round((acceptedCount / activeItems.length) * 1000) / 10 : 0;
+      return {
+        ...s,
+        items: updatedItems,
+        TechnicalStatus: overallStatus,
+        AcceptedItemsCount: acceptedCount,
+        TotalItemsCount: activeItems.length,
+        TechnicalAcceptancePercent: pct
+      };
+    }));
+  };
+
+  const handleBidItemFieldChange = (submissionId, bidItemId, field, value) => {
+    setSubmissions(prev => prev.map(s => {
+      if (s.SubmissionId !== submissionId) return s;
+      const updatedItems = (s.items || []).map(it => {
+        if (it.BidItemId === bidItemId) {
+          const next = { ...it, [field]: value };
+          if (field === 'PracticeUnitPrice') {
+            const qty = parseFloat(it.Quantity || 0);
+            next.PracticeTotalPrice = value === '' ? null : Math.round((parseFloat(value) || 0) * qty * 100) / 100;
+          }
+          return next;
+        }
+        return it;
+      });
+
+      if (field === 'PracticeUnitPrice') {
+        const hasAnyPractice = updatedItems.some(it => it.PracticeUnitPrice !== null && it.PracticeUnitPrice !== undefined && it.PracticeUnitPrice !== '');
+        const pTotal = hasAnyPractice
+          ? updatedItems.reduce((sum, it) => {
+              const unit = it.PracticeUnitPrice !== null && it.PracticeUnitPrice !== undefined && it.PracticeUnitPrice !== ''
+                ? parseFloat(it.PracticeUnitPrice) || 0
+                : parseFloat(it.UnitPrice ?? it.QuotedUnitPrice) || 0;
+              return sum + unit * (parseFloat(it.Quantity) || 0);
+            }, 0)
+          : null;
+        return { ...s, items: updatedItems, PracticeTotalAmount: pTotal !== null ? Math.round(pTotal * 100) / 100 : null };
+      }
+
+      return { ...s, items: updatedItems };
+    }));
+  };
+
+  // Contracts overall acceptance change (checkbox exclusive style)
+  const handleContractAcceptanceChange = (submissionId, newStatus) => {
+    setSubmissions(prev => prev.map(s => {
+      if (s.SubmissionId !== submissionId) return s;
+      return {
+        ...s,
+        TechnicalStatus: s.TechnicalStatus === newStatus ? 'تحت التقييم' : newStatus
+      };
+    }));
+  };
+
+  // Contracts raw technical score change (auto-computes result = raw / totalEvalScore)
+  const handleContractScoreChange = (submissionId, rawVal) => {
+    setSubmissions(prev => prev.map(s => {
+      if (s.SubmissionId !== submissionId) return s;
+      const num = rawVal === '' ? '' : parseFloat(rawVal);
+      const ratio = num !== '' && !isNaN(num) && totalEvalScore > 0 ? num / totalEvalScore : null;
+      const pct = ratio !== null ? Math.round(ratio * 10000) / 100 : null;
+      return {
+        ...s,
+        RawTechnicalScore: rawVal,
+        TechnicalScoreResult: ratio !== null ? Math.round(ratio * 10000) / 10000 : null,
+        TechnicalScore: pct
+      };
+    }));
+  };
+
+  // Effective financial value for a bid (uses final practice price if entered)
+  const getBidEffectiveTotal = (sub) => {
+    if (practiceEnabled && sub?.PracticeTotalAmount !== null && sub?.PracticeTotalAmount !== undefined && sub?.PracticeTotalAmount !== '') {
+      return parseFloat(sub.PracticeTotalAmount) || 0;
+    }
+    return parseFloat(sub?.FinancialTotalAmount) || 0;
+  };
+
+  const getItemEffectiveUnit = (bi) => {
+    if (practiceEnabled && bi?.PracticeUnitPrice !== null && bi?.PracticeUnitPrice !== undefined && bi?.PracticeUnitPrice !== '') {
+      return parseFloat(bi.PracticeUnitPrice) || 0;
+    }
+    return parseFloat(bi?.UnitPrice ?? bi?.QuotedUnitPrice) || 0;
+  };
+
+  // Accepted & ranked bids for Financial Evaluation
+  const rankedFinancialBids = useMemo(() => {
+    const est = estimatedCostTotal > 0 ? estimatedCostTotal : parseFloat(selectedTender?.EstimatedValue || 0);
+
+    const eligible = submissions.filter(s => {
+      const accepted = isAcceptedText(s.TechnicalStatus);
+      if (!accepted) return false;
+      if (isPointSystem) {
+        const raw = parseFloat(s.RawTechnicalScore ?? s.TechnicalScore ?? 0);
+        const pct = totalEvalScore > 0 ? (raw / totalEvalScore) * 100 : 0;
+        return pct >= minPassingScore;
+      }
+      return true;
+    }).map(s => {
+      const fin = getBidEffectiveTotal(s);
+      const raw = parseFloat(s.RawTechnicalScore ?? s.TechnicalScore ?? 0);
+      const techPct = totalEvalScore > 0 ? (raw / totalEvalScore) * 100 : 0;
+      const finToTechRatio = raw > 0 ? fin / raw : null;
+      const withinEstimate = est > 0 ? fin <= est : true;
+      const diffPct = est > 0 ? Math.round(((fin - est) / est) * 1000) / 10 : 0;
+      return {
+        ...s,
+        effectiveTotal: fin,
+        rawScoreVal: raw,
+        techPct,
+        finToTechRatio,
+        withinEstimate,
+        diffPct
+      };
+    });
+
+    if (isPointSystem) {
+      // PDF rule: sort ASC by (Financial / Technical) ratio
+      eligible.sort((a, b) => (a.finToTechRatio ?? Infinity) - (b.finToTechRatio ?? Infinity));
+    } else {
+      eligible.sort((a, b) => a.effectiveTotal - b.effectiveTotal);
+    }
+
+    return eligible;
+  }, [submissions, isPointSystem, totalEvalScore, minPassingScore, estimatedCostTotal, selectedTender, practiceEnabled]);
+
+  const toggleCancelSupplyItem = (itemId) => {
+    setCancelledSupplyItemIds(prev =>
+      prev.includes(itemId) ? prev.filter(id => id !== itemId) : [...prev, itemId]
+    );
+  };
+
+  // Cancel & return to NeedsRequests
+  const handleCancelAndReturn = async () => {
+    if (!selectedTenderId) return;
+    if (isContracts) {
+      const ok = window.confirm('هل أنت متأكد من إلغاء هذه العملية بالكامل وإعادتها إلى شاشة طلب الاحتياج كمطلب بداية مرة أخرى؟');
+      if (!ok) return;
+      try {
+        setSaving(true);
+        const res = await axios.post(`/api/tenders/${selectedTenderId}/cancel-return`, {
+          mode: 'whole',
+          reason: cancelReason || 'إلغاء العملية من شاشة البت'
+        });
+        setStatusMessage(res.data.message);
+        await fetchTenders();
+      } catch (err) {
+        alert('خطأ أثناء إلغاء العملية: ' + (err.response?.data?.error || err.message));
+      } finally {
+        setSaving(false);
+      }
+    } else {
+      if (cancelledSupplyItemIds.length === 0) {
+        alert('يرجى تحديد بند واحد على الأقل لإلغائه وإعادته إلى طلب الاحتياج.');
+        return;
+      }
+      const ok = window.confirm(`هل أنت متأكد من إلغاء (${cancelledSupplyItemIds.length}) بنود وإعادتها إلى شاشة طلب الاحتياج كمطلب بداية مرة أخرى؟`);
+      if (!ok) return;
+      try {
+        setSaving(true);
+        const res = await axios.post(`/api/tenders/${selectedTenderId}/cancel-return`, {
+          mode: 'items',
+          itemIds: cancelledSupplyItemIds,
+          reason: cancelReason || 'إلغاء بنود من شاشة البت'
+        });
+        setStatusMessage(res.data.message);
+        await loadTenderDetails(selectedTenderId);
+      } catch (err) {
+        alert('خطأ أثناء إلغاء البنود: ' + (err.response?.data?.error || err.message));
+      } finally {
+        setSaving(false);
+      }
+    }
+  };
+
+  // Save evaluation (draft or final)
+  const handleSaveEvaluation = async (finalize = false) => {
+    if (!selectedTenderId) return;
+    try {
+      setSaving(true);
+
+      const rankMap = {};
+      rankedFinancialBids.forEach((b, i) => {
+        rankMap[b.SubmissionId] = i + 1;
+      });
+
+      const evaluations = submissions.map(s => {
+        const supplySum = getSupplyAcceptanceSummary(s);
+        const raw = s.RawTechnicalScore !== undefined && s.RawTechnicalScore !== '' && s.RawTechnicalScore !== null
+          ? parseFloat(s.RawTechnicalScore)
+          : null;
+        const resultRatio = raw !== null && totalEvalScore > 0 ? Math.round((raw / totalEvalScore) * 10000) / 10000 : s.TechnicalScoreResult;
+        const fin = getBidEffectiveTotal(s);
+        const ratio = raw && raw > 0 ? Math.round((fin / raw) * 10000) / 10000 : null;
+
+        return {
+          submissionId: s.SubmissionId,
+          technicalStatus: s.TechnicalStatus || 'تحت التقييم',
+          technicalScore: isContracts && resultRatio !== null ? Math.round(resultRatio * 10000) / 100 : (isSupplies ? supplySum.percent : s.TechnicalScore),
+          rawTechnicalScore: raw,
+          technicalScoreResult: resultRatio,
+          financialToTechnicalRatio: ratio,
+          countryOfOrigin: s.CountryOfOrigin || null,
+          practiceTotalAmount: s.PracticeTotalAmount !== undefined ? s.PracticeTotalAmount : null,
+          acceptedItemsCount: isSupplies ? supplySum.accepted : null,
+          totalItemsCount: isSupplies ? supplySum.total : null,
+          technicalAcceptancePercent: isSupplies ? supplySum.percent : null,
+          rejectionReason: isRejectedText(s.TechnicalStatus) ? s.TechnicalStatus : null,
+          technicalNotes: s.TechnicalNotes || null,
+          financialNotes: s.FinancialNotes || null,
+          financialRank: rankMap[s.SubmissionId] || null,
+          finalRank: rankMap[s.SubmissionId] || null,
+          items: (s.items || []).map(it => ({
+            ...it,
+            IsAwarded: allowSplit && isSupplies ? String(itemAwards[it.TenderItemId]) === String(s.SubmissionId) : false
+          }))
+        };
+      });
+
+      const awardsPayload = Object.entries(itemAwards).map(([itemId, subId]) => {
+        const tItem = tenderItems.find(x => String(x.ItemId) === String(itemId));
+        const sub = submissions.find(x => String(x.SubmissionId) === String(subId));
+        const bi = sub?.items?.find(x => String(x.TenderItemId) === String(itemId) || x.ItemName === tItem?.ItemDescription);
+        const unit = bi ? getItemEffectiveUnit(bi) : 0;
+        const qty = parseFloat(tItem?.EstimatedQuantity || bi?.Quantity || 0);
+        return {
+          itemId: parseInt(itemId, 10),
+          submissionId: parseInt(subId, 10),
+          unitPrice: unit,
+          totalPrice: Math.round(unit * qty * 100) / 100
+        };
+      });
+
+      const payload = {
+        evaluations,
+        committeeRecommendation,
+        winnerSubmissionId: winnerSubmissionId || (rankedFinancialBids[0]?.SubmissionId || null),
+        evaluationPhase: activeTab === 'financial' ? 'البت المالي' : 'البت الفني',
+        customRejectionReasons: customReasons,
+        technicalCommitteeChair: committeeChair,
+        technicalCommitteeMembers: committeeMembers,
+        practiceApplied: practiceEnabled,
+        practiceDate: practiceDate || null,
+        itemAwards: isSupplies && allowSplit ? awardsPayload : [],
+        finalize
+      };
+
+      const res = await axios.post(`/api/tenders/${selectedTenderId}/evaluate`, payload);
+      setStatusMessage(res.data.message);
+      await fetchTenders();
+      await loadTenderDetails(selectedTenderId);
+    } catch (err) {
+      alert('خطأ أثناء حفظ البت: ' + (err.response?.data?.error || err.message));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <div className="space-y-6" dir="rtl">
-      
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-4">
+    <div className="space-y-4 text-slate-800" dir="rtl">
+      {/* Page Title */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 no-print">
         <div>
-          <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-            <CheckCircle2 className="w-6 h-6 text-sky-600" />
-            <span>ثالثاً: شاشة البت الفني والمالي واعتماد لجنة التقييم</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            فحص وتقييم العطاءات بنداً بنداً، احتساب درجات النقاط آلياً، المفاضلة المالية للمقبولين فنياً، وإصدار المذكرة الرسمية.
-          </p>
+          <h1 className="text-lg font-bold text-slate-900">البت</h1>
         </div>
-
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowMemoModal(true)}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow"
+            type="button"
+            disabled={saving || !selectedTenderId}
+            onClick={() => handleSaveEvaluation(false)}
+            className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded flex items-center gap-1.5 disabled:opacity-50"
           >
-            <Printer className="w-4 h-4 text-emerald-400" />
-            <span>عرض وطباعة مذكرة البت والترسية</span>
+            <Save className="w-3.5 h-3.5" />
+            <span>حفظ التعديلات</span>
+          </button>
+          <button
+            type="button"
+            disabled={saving || !selectedTenderId}
+            onClick={() => handleSaveEvaluation(true)}
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>اعتماد محضر البت</span>
           </button>
         </div>
       </div>
 
-      {/* Tender Selection & Meta Bar */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        {/* Row 1: Dropdown selector */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 flex-1">
-            <span className="p-2.5 rounded-xl bg-sky-100 text-sky-700 shrink-0">
-              <FolderOpen className="w-4 h-4" />
-            </span>
-            <div className="flex-1">
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                استعلام واختيار العملية المطروحة:
-              </label>
-              <select
-                value={selectedTenderId}
-                onChange={(e) => setSelectedTenderId(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-800 bg-slate-50 hover:bg-white focus:bg-white focus:ring-2 focus:ring-sky-500 outline-none transition-all cursor-pointer shadow-sm"
-              >
-                {tenders.map((t) => (
-                  <option key={t.TenderId} value={t.TenderId}>
-                    [{t.TenderNumber}] {t.OperationName || t.TenderName} — ({t.TenderMethod})
-                  </option>
-                ))}
-              </select>
+      {statusMessage && (
+        <div className="bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold px-4 py-2 rounded no-print flex items-center justify-between">
+          <span>{statusMessage}</span>
+          <button type="button" onClick={() => setStatusMessage('')} className="text-emerald-700 underline text-[11px]">إغلاق</button>
+        </div>
+      )}
+
+      {/* Operations Counter & Selector (PDF Page 22) */}
+      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 no-print">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-3 border border-slate-300 rounded p-2.5 bg-slate-50">
+            <div className="text-[11px] text-slate-500 font-semibold">عدد العمليات المنتهية من مرحلة التفريغ</div>
+            <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
+              {completedFromOpeningTenders.length}
+            </div>
+          </div>
+
+          <div className="md:col-span-5">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">اسم العملية</label>
+            <select
+              value={selectedTenderId}
+              onChange={(e) => setSelectedTenderId(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-xs font-semibold bg-white focus:border-slate-500 outline-none"
+            >
+              {tenders.map(t => (
+                <option key={t.TenderId} value={t.TenderId}>
+                  {t.OperationName || t.TenderName} ({t.TenderNumber})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-4">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">رقم العملية</label>
+            <div className="px-3 py-2 border border-slate-200 rounded text-xs font-mono font-bold bg-slate-50 text-slate-800">
+              {selectedTender?.TenderNumber || '—'}
             </div>
           </div>
         </div>
 
-        {/* Row 2: Structured Parameter Cards */}
         {selectedTender && (
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100 text-xs">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-500 font-semibold">نظام الطرح:</span>
-              <span className={`px-2.5 py-0.5 rounded-lg font-bold text-[11px] ${
-                isTwoEnvelopes ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
-              }`}>
-                {isTwoEnvelopes ? 'مظروفين (فني + مالي)' : 'مظروف واحد'}
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2 pt-2 border-t border-slate-100 text-[11px]">
+            <div className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded">
+              <span className="text-slate-500">نوع العملية: </span>
+              <span className="font-bold text-slate-800">{opType}</span>
+            </div>
+            <div className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded">
+              <span className="text-slate-500">طريقة الطرح: </span>
+              <span className="font-bold text-slate-800">{selectedTender.TenderMethod}</span>
+            </div>
+            <div className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded">
+              <span className="text-slate-500">التقييم الفني: </span>
+              <span className="font-bold text-slate-800">
+                {isPointSystem ? `نظام النقاط (إجمالي ${totalEvalScore} / قبول ${minPassingScore}%)` : 'تقرير فني'}
               </span>
             </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-500 font-semibold">أسلوب التقييم:</span>
-              <span className={`px-2.5 py-0.5 rounded-lg font-bold text-[11px] ${
-                isPointSystem ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
-              }`}>
-                {isPointSystem ? `نقاط (حد أدنى ${minPassingScore}%)` : 'مطابق أو غير مطابق'}
-              </span>
+            <div className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded">
+              <span className="text-slate-500">التجزئة: </span>
+              <span className="font-bold text-slate-800">{allowSplit ? 'قابلة للتجزئة' : 'غير قابلة للتجزئة'}</span>
             </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-500 font-semibold">المقايسة التقديرية:</span>
-              <span className="font-mono font-bold text-emerald-800 text-xs">
-                {selectedTender.EstimatedValue?.toLocaleString()} ج.م
-              </span>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-500 font-semibold">العطاءات المقدمة:</span>
-              <span className="font-mono font-bold text-sky-800 text-xs">
-                {submissions.length} عطاءات
-              </span>
+            <div className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded">
+              <span className="text-slate-500">الحالة: </span>
+              <span className="font-bold text-slate-800">{selectedTender.Status || '—'}</span>
             </div>
           </div>
         )}
 
-        {/* Phase Toggle: Technical vs Financial Awarding */}
-        <div className="flex items-center gap-2 border-t pt-3">
+        {/* Section Tabs */}
+        <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
           <button
-            onClick={() => setEvalPhase('technical')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-              evalPhase === 'technical'
-                ? 'bg-sky-600 text-white shadow-md shadow-sky-600/20 ring-2 ring-sky-300'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            type="button"
+            onClick={() => setActiveTab('technical')}
+            className={`px-4 py-1.5 rounded text-xs font-semibold border ${
+              activeTab === 'technical'
+                ? 'bg-slate-800 text-white border-slate-800'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
-            <ShieldCheck className="w-4 h-4" />
-            <span>1. مرحلة البت الفني التفصيلي (بنداً بنداً)</span>
-            <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px]">{submissions.length} عطاء</span>
+            العطاء الفني ({submissions.length})
           </button>
-
           <button
-            onClick={() => setEvalPhase('financial_awarding')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-              evalPhase === 'financial_awarding'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20 ring-2 ring-emerald-300'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            type="button"
+            onClick={() => setActiveTab('financial')}
+            className={`px-4 py-1.5 rounded text-xs font-semibold border ${
+              activeTab === 'financial'
+                ? 'bg-slate-800 text-white border-slate-800'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
-            <Award className="w-4 h-4" />
-            <span>2. المفاضلة المالية والترسية ({acceptedSubmissions.length} مقبول فنياً)</span>
+            الجزء المالي والمقايسة التثمينية
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('reports')}
+            className={`px-4 py-1.5 rounded text-xs font-semibold border flex items-center gap-1.5 ${
+              activeTab === 'reports'
+                ? 'bg-slate-800 text-white border-slate-800'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>تقارير</span>
           </button>
         </div>
       </div>
 
-      {/* PHASE 1: TECHNICAL EVALUATION (بنداً بنداً للعطاءات) */}
-      {evalPhase === 'technical' && (
-        <div className="space-y-6">
-          
-          {/* Submissions Row (نختار واحد واحد) */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-            <div className="flex items-center justify-between border-b pb-2">
-              <span className="text-xs font-bold text-slate-700">
-                اختر العطاء لفحص بنوده الفنية واحداً تلو الآخر:
-              </span>
-              <span className="text-[11px] text-slate-500">
-                انقر على اسم الشركة لعرض بنودها وتقييمها أدناه 👇
-              </span>
+      {loading && (
+        <div className="bg-white border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+          جاري تحميل بيانات العملية...
+        </div>
+      )}
+
+      {/* ==================== TAB 1: TECHNICAL PART ==================== */}
+      {!loading && activeTab === 'technical' && selectedTender && (
+        <div className="space-y-4 no-print">
+          {/* Bid Cards Row — NO mark/icon/color until accepted or rejected is explicitly determined! */}
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="text-xs font-bold text-slate-700 border-b border-slate-100 pb-2">
+              العطاءات المقدمة (اختر العطاء لعرضه في الجزء الفني)
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-              {submissions.map((sub, idx) => {
-                const isSelected = activeBidId === sub.SubmissionId;
-                const isAccepted = sub.TechnicalStatus?.startsWith('مقبول');
-                const isRejected = sub.TechnicalStatus?.includes('مرفوض');
+            {submissions.length === 0 ? (
+              <div className="text-xs text-slate-500 py-4 text-center">
+                لا توجد عطاءات مسجلة لهذه العملية بعد من شاشة فض المظاريف والتفريغ.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {submissions.map((sub, idx) => {
+                  const isSelected = activeBidId === sub.SubmissionId;
+                  // For Supplies: ONLY show status badge after ALL active items are explicitly evaluated
+                  let displayStatus = null;
+                  if (isSupplies) {
+                    const sum = getSupplyAcceptanceSummary(sub);
+                    if (sum.total > 0 && sum.undecided === 0) {
+                      if (sum.accepted > 0 && sum.rejected === 0) displayStatus = 'مقبول';
+                      else if (sum.accepted > 0 && sum.rejected > 0) displayStatus = 'مقبول جزئيا';
+                      else if (sum.rejected > 0 && sum.accepted === 0) displayStatus = 'مرفوض فنيا';
+                    }
+                  } else {
+                    if (isDecided(sub.TechnicalStatus)) {
+                      displayStatus = sub.TechnicalStatus;
+                    }
+                  }
+                  const accepted = isAcceptedText(displayStatus);
+                  const rejected = isRejectedText(displayStatus);
 
-                return (
-                  <button
-                    key={sub.SubmissionId}
-                    type="button"
-                    onClick={() => setActiveBidId(sub.SubmissionId)}
-                    className={`text-right p-3.5 rounded-2xl border-2 transition-all relative ${
-                      isSelected
-                        ? 'border-sky-500 bg-sky-50 shadow-md ring-4 ring-sky-100'
-                        : isRejected
-                        ? 'border-rose-200 bg-rose-50/40 hover:border-rose-300'
-                        : isAccepted
-                        ? 'border-emerald-200 bg-emerald-50/30 hover:border-emerald-300'
-                        : 'border-slate-200 bg-white hover:border-sky-200'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-mono text-xs font-bold text-slate-500">
-                        عطاء: {sub.BidFractionSerial || `#${idx + 1}`}
-                      </span>
-
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        isAccepted ? 'bg-emerald-100 text-emerald-800' : isRejected ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-600'
-                      }`}>
-                        {isAccepted ? 'مقبول فنياً ✓' : isRejected ? 'مرفوض ✗' : 'قيد الفحص'}
-                      </span>
-                    </div>
-
-                    <div className="font-bold text-xs text-slate-800 line-clamp-1 mb-2">
-                      {sub.CompanyName}
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 border-t pt-1.5">
-                      <span>الدرجة الفنية:</span>
-                      <span className="font-mono font-bold text-slate-700">
-                        {sub.TechnicalScore ? `${sub.TechnicalScore}%` : '---'}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                  return (
+                    <button
+                      key={sub.SubmissionId}
+                      type="button"
+                      onClick={() => setActiveBidId(sub.SubmissionId)}
+                      className={`text-right p-3 rounded border transition-colors ${
+                        isSelected
+                          ? 'border-slate-800 bg-slate-50'
+                          : 'border-slate-200 bg-white hover:border-slate-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-mono text-[11px] text-slate-500">
+                          عطاء {sub.BidFractionSerial || `${idx + 1}/${submissions.length}`}
+                        </span>
+                        {/* Show NOTHING next to card until all items are finished & accepted/rejected is determined */}
+                        {displayStatus && (
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                            accepted
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : rejected
+                              ? 'bg-rose-50 text-rose-800 border-rose-200'
+                              : ''
+                          }`}>
+                            {displayStatus}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 truncate">{sub.CompanyName}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Detailed Item-by-Item Workspace for Selected Bid */}
-          {activeBid && (
-            <div className="bg-white rounded-2xl border-2 border-sky-400 p-6 shadow-sm space-y-5">
-              
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b pb-4 bg-sky-50/50 -mx-6 -mt-6 p-6 rounded-t-2xl">
+          {/* Active Bid Technical Evaluation */}
+          {activeBid && isSupplies && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 bg-sky-600 text-white rounded-xl text-xs font-bold">
-                      عطاء: {activeBid.BidFractionSerial}
-                    </span>
-                    <h3 className="font-extrabold text-base text-slate-800">
-                      تقييم مطابقة بنود شركة: {activeBid.CompanyName}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1">
-                    {isPointSystem 
-                      ? 'نظام النقاط: أدخل درجات المعايير لكل بند، ويتم جمع النقاط واحتساب النسبة المئوية آلياً.'
-                      : 'نظام المطابقة: اختر (مطابق / غير مطابق) لكل بند فني من بنود كراسة الشروط.'}
-                  </p>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    التقييم الفني — توريدات — شركة: {activeBid.CompanyName}
+                  </h2>
+                  <div className="text-[11px] text-slate-500">عطاء رقم: {activeBid.BidFractionSerial}</div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="text-left">
-                    <div className="text-[11px] text-slate-500 font-bold">النتيجة الفنية للعطاء:</div>
-                    <div className="flex items-center gap-2">
-                      {isPointSystem && (
-                        <span className="font-mono font-extrabold text-base text-sky-800">
-                          {activeBid.TechnicalScore || 0}%
+                {/* Add custom rejection reason */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={newReasonText}
+                      onChange={(e) => setNewReasonText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomReason();
+                        }
+                      }}
+                      placeholder="إضافة سبب قبول / رفض آخر..."
+                      className="px-2.5 py-1.5 border border-slate-300 rounded text-xs w-56 outline-none focus:border-slate-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomReason}
+                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white border border-slate-800 rounded text-xs font-semibold flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>إضافة</span>
+                    </button>
+                  </div>
+                  {customReasons.length > 0 && (
+                    <div className="flex flex-wrap gap-1 justify-end">
+                      {customReasons.map(r => (
+                        <span
+                          key={r}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 border border-slate-300 rounded text-[11px] text-slate-700"
+                        >
+                          <span>{r}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCustomReason(r)}
+                            className="text-slate-500 hover:text-rose-700 font-bold leading-none"
+                            title="حذف السبب"
+                          >
+                            ×
+                          </button>
                         </span>
-                      )}
-                      <span className={`px-3 py-1 rounded-xl text-xs font-bold border ${
-                        activeBid.TechnicalStatus?.startsWith('مقبول')
-                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                          : 'bg-rose-100 text-rose-800 border-rose-300'
-                      }`}>
-                        {activeBid.TechnicalStatus || 'تحت التقييم'}
-                      </span>
+                      ))}
                     </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse border border-slate-300 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700">
+                      <th className="border border-slate-300 p-2 w-10 text-center">م</th>
+                      <th className="border border-slate-300 p-2 text-right">البنود</th>
+                      <th className="border border-slate-300 p-2 w-32 text-center">بلد المنشأ</th>
+                      <th className="border border-slate-300 p-2 min-w-[260px] text-right">القبول الفني</th>
+                      <th className="border border-slate-300 p-2 w-56 text-right">ملاحظات</th>
+                      <th className="border border-slate-300 p-2 w-20 text-center">إلغاء البند</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(activeBid.items || []).map((bi, idx) => {
+                      const tItem = tenderItems.find(x => String(x.ItemId) === String(bi.TenderItemId) || x.ItemDescription === bi.ItemName);
+                      const isCancelledDb = Boolean(tItem?.IsCancelled || bi.IsCancelled);
+                      const isCheckedCancel = tItem ? cancelledSupplyItemIds.includes(tItem.ItemId) : false;
+                      const rawStatus = bi.TechnicalStatus || '';
+                      const currentStatus = allSupplyStatusOptions.includes(rawStatus) ? rawStatus : 'تحت التقييم';
+
+                      return (
+                        <tr key={bi.BidItemId || idx} className={isCancelledDb ? 'bg-slate-100 line-through opacity-60' : ''}>
+                          <td className="border border-slate-300 p-2 text-center font-mono">{idx + 1}</td>
+                          <td className="border border-slate-300 p-2 font-semibold">
+                            {bi.ItemName}
+                            {isCancelledDb && <span className="mr-2 text-[10px] text-rose-700 font-bold no-underline">(ملغى ومعاد للاحتياج)</span>}
+                          </td>
+                          <td className="border border-slate-300 p-1.5">
+                            <input
+                              type="text"
+                              value={bi.CountryOfOrigin || ''}
+                              onChange={(e) => handleBidItemFieldChange(activeBid.SubmissionId, bi.BidItemId, 'CountryOfOrigin', e.target.value)}
+                              placeholder="بلد المنشأ"
+                              className="w-full px-2 py-1 border border-slate-300 rounded text-xs"
+                            />
+                          </td>
+                          <td className="border border-slate-300 p-1.5">
+                            <select
+                              disabled={isCancelledDb}
+                              value={currentStatus}
+                              onChange={(e) => handleSupplyItemStatusChange(activeBid.SubmissionId, bi.BidItemId, e.target.value)}
+                              className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white outline-none focus:border-slate-500"
+                            >
+                              <option value="تحت التقييم">— اختر القرار الفني —</option>
+                              {allSupplyStatusOptions.map(opt => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="border border-slate-300 p-1.5">
+                            <input
+                              type="text"
+                              value={bi.Notes || ''}
+                              onChange={(e) => handleBidItemFieldChange(activeBid.SubmissionId, bi.BidItemId, 'Notes', e.target.value)}
+                              placeholder="ملاحظات أو أسباب أخرى"
+                              className="w-full px-2 py-1 border border-slate-300 rounded text-xs"
+                            />
+                          </td>
+                          <td className="border border-slate-300 p-2 text-center">
+                            {tItem && !isCancelledDb && (
+                              <input
+                                type="checkbox"
+                                checked={isCheckedCancel}
+                                onChange={() => toggleCancelSupplyItem(tItem.ItemId)}
+                                className="w-4 h-4 cursor-pointer"
+                                title="تحديد لإلغاء البند وإعادته لطلب الاحتياج"
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {/* Footer Row: إجمالي القبول الفني (PDF Page 22) */}
+                    {(() => {
+                      const sum = getSupplyAcceptanceSummary(activeBid);
+                      return (
+                        <tr className="bg-slate-50 font-bold">
+                          <td colSpan="2" className="border border-slate-300 p-2.5 text-right">
+                            إجمالي القبول الفني
+                          </td>
+                          <td colSpan="4" className="border border-slate-300 p-2.5 text-right font-mono">
+                            نسبة عدد البنود المقبولة على إجمالي البنود: {sum.accepted} / {sum.total} ({sum.percent}%)
+                          </td>
+                        </tr>
+                      );
+                    })()}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Partial Cancel & Return to NeedsRequest (Supplies) */}
+              {cancelledSupplyItemIds.length > 0 && (
+                <div className="bg-amber-50 border border-amber-300 rounded p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex-1 min-w-[220px]">
+                    <div className="text-xs font-bold text-amber-900 mb-1">
+                      تم تحديد ({cancelledSupplyItemIds.length}) بند للإلغاء وإعادتها إلى شاشة طلب الاحتياج
+                    </div>
+                    <input
+                      type="text"
+                      value={cancelReason}
+                      onChange={e => setCancelReason(e.target.value)}
+                      placeholder="سبب إلغاء البنود (اختياري)"
+                      className="w-full px-2.5 py-1.5 border border-amber-300 rounded text-xs bg-white"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCancelAndReturn}
+                    disabled={saving}
+                    className="px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white text-xs font-semibold rounded flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>إلغاء البنود وإعادتها للاحتياج</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Active Bid Technical Evaluation — CONTRACTS (PDF Page 23) */}
+          {activeBid && isContracts && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {isPointSystem ? 'التقييم الفني (نظام النقاط)' : 'التقرير الفني'} — تعاقدات — شركة: {activeBid.CompanyName}
+                  </h2>
+                  <div className="text-[11px] text-slate-500">
+                    عطاء رقم: {activeBid.BidFractionSerial}
+                    {isPointSystem ? ` — إجمالي درجة التقييم المستدعاة: ${totalEvalScore} — نسبة القبول الفني: ${minPassingScore}%` : ''}
                   </div>
                 </div>
               </div>
 
-              {/* Items Evaluation Table */}
-              <div className="overflow-x-auto border rounded-2xl shadow-sm">
-                <table className="w-full text-right text-xs">
-                  <thead className="bg-slate-100 text-slate-700 font-bold border-b">
-                    <tr>
-                      <th className="p-3 w-12 text-center">#</th>
-                      <th className="p-3">اسم البند والمواصفات الفنية بالكراسة</th>
-                      <th className="p-3 w-20">الوحدة</th>
-                      <th className="p-3 w-20">الكمية</th>
-                      <th className="p-3 min-w-[280px]">
-                        {isPointSystem ? 'معايير التقييم والدرجات الممنوحة' : 'قرار المطابقة الفنية للبند'}
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse border border-slate-300 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700">
+                      <th className="border border-slate-300 p-2 w-10 text-center">م</th>
+                      <th className="border border-slate-300 p-2 text-right">البنود</th>
+                      <th className="border border-slate-300 p-2 w-24 text-center">الوحدة</th>
+                      <th className="border border-slate-300 p-2 w-24 text-center">الكمية</th>
+                      <th className="border border-slate-300 p-2 w-56 text-right">
+                        {isPointSystem ? 'نظام النقاط / ملاحظات البند' : 'التقييم الفني / ملاحظات البند'}
                       </th>
-                      <th className="p-3 w-60">ملاحظات اللجنة الفنية على البند</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {(activeBid.items || []).map((item, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/70">
-                        <td className="p-3 text-center font-bold font-mono text-slate-400">
-                          {idx + 1}
-                        </td>
-
-                        <td className="p-3">
-                          <div className="font-bold text-slate-800 text-sm">{item.ItemName}</div>
-                          {item.Notes && (
-                            <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
-                              {item.Notes}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="p-3 text-slate-600 font-semibold">{item.UnitType}</td>
-                        <td className="p-3 font-mono font-bold text-slate-800">{item.Quantity}</td>
-
-                        {/* Evaluation Input per Item */}
-                        <td className="p-3">
-                          {isPointSystem ? (
-                            <div className="space-y-2 bg-slate-50 p-3 rounded-xl border">
-                              <div className="flex items-center justify-between text-xs font-bold text-sky-900 border-b pb-1.5">
-                                <span>مجموع درجات البند:</span>
-                                <span className="font-mono text-sm text-sky-800">
-                                  {item.ItemScore ?? item.itemScore ?? 100} / 100
-                                </span>
-                              </div>
-
-                              {(item.criteriaScores || []).map((c, cIdx) => (
-                                <div key={cIdx} className="flex items-center justify-between gap-2 text-[11px]">
-                                  <span className="text-slate-600 truncate max-w-[170px]" title={c.name}>{c.name}:</span>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max={c.maxScore}
-                                      step="0.5"
-                                      value={c.score}
-                                      onChange={(e) => handleItemCriteriaScore(activeBid.SubmissionId, item.BidItemId, cIdx, e.target.value)}
-                                      className="w-16 px-2 py-1 border rounded-lg text-center font-mono font-bold bg-white focus:ring-2 focus:ring-sky-500"
-                                    />
-                                    <span className="text-slate-400 font-mono">/{c.maxScore}</span>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              <select
-                                value={item.TechnicalStatus || item.technicalStatus || 'مطابق'}
-                                onChange={(e) => handleItemComplianceChange(activeBid.SubmissionId, item.BidItemId, e.target.value)}
-                                className={`w-full px-3 py-2 border rounded-xl font-bold text-xs outline-none ${
-                                  (item.TechnicalStatus || item.technicalStatus) === 'مطابق'
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                    : 'bg-rose-50 text-rose-800 border-rose-300'
-                                }`}
-                              >
-                                <option value="مطابق">✓ مطابق تماماً للمواصفات الفنية</option>
-                                <option value="غير مطابق">✗ غير مطابق للمواصفات الفنية (استبعاد)</option>
-                                <option value="مطابق مع تحفظات">⚠️ مطابق مع تحفظات فنية غير جوهرية</option>
-                              </select>
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="p-3">
-                          <textarea
-                            rows="2"
-                            value={item.Notes || ''}
-                            onChange={(e) => {
-                              const newSubs = [...submissions];
-                              const sub = newSubs.find(s => s.SubmissionId === activeBid.SubmissionId);
-                              const itm = sub.items.find(i => i.BidItemId === item.BidItemId);
-                              if (itm) itm.Notes = e.target.value;
-                              setSubmissions(newSubs);
-                            }}
-                            placeholder="تدوين ملاحظات أو أسباب عدم المطابقة..."
-                            className="w-full px-2.5 py-1.5 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-sky-500"
-                          ></textarea>
+                  <tbody>
+                    {(activeBid.items || []).map((bi, idx) => (
+                      <tr key={bi.BidItemId || idx}>
+                        <td className="border border-slate-300 p-2 text-center font-mono">{idx + 1}</td>
+                        <td className="border border-slate-300 p-2 font-semibold">{bi.ItemName}</td>
+                        <td className="border border-slate-300 p-2 text-center">{bi.UnitType}</td>
+                        <td className="border border-slate-300 p-2 text-center font-mono">{bi.Quantity}</td>
+                        <td className="border border-slate-300 p-1.5">
+                          <input
+                            type="text"
+                            value={bi.Notes || ''}
+                            onChange={(e) => handleBidItemFieldChange(activeBid.SubmissionId, bi.BidItemId, 'Notes', e.target.value)}
+                            placeholder={isPointSystem ? 'ملاحظات نظام النقاط' : 'ملاحظات التقييم الفني'}
+                            className="w-full px-2 py-1 border border-slate-300 rounded text-xs"
+                          />
                         </td>
                       </tr>
                     ))}
@@ -540,325 +1003,448 @@ export default function Evaluation() {
                 </table>
               </div>
 
-              {/* Overall Decision Selector for This Bid */}
-              <div className="p-4 bg-slate-50 border rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <label className="text-xs font-bold text-slate-700">قرار اللجنة الفنية النهائي لهذا العطاء:</label>
-                  <select
-                    value={activeBid.TechnicalStatus || 'مقبول أساسي'}
-                    onChange={(e) => handleStatusChange(activeBid.SubmissionId, e.target.value)}
-                    className="px-3 py-2 border rounded-xl text-xs font-bold bg-white focus:ring-2 focus:ring-sky-500 outline-none"
-                  >
-                    <optgroup label="خيارات القبول الفني">
-                      <option value="مقبول أساسي">مقبول أساسي (مطابق لكافة الشروط)</option>
-                      <option value="مقبول مرادف 1">مقبول مرادف 1</option>
-                      <option value="مقبول مرادف 2">مقبول مرادف 2</option>
-                    </optgroup>
-                    <optgroup label="خيارات الاستبعاد والرفض الفني">
-                      <option value="مرفوض فنياً لعدم مطابقة المواصفات">مرفوض فنياً (عدم مطابقة المواصفات)</option>
-                      <option value="مرفوض فنياً لعدم اجتياز نقاط التقييم">مرفوض فنياً (دون نسبة النجاح)</option>
-                      <option value="مرفوض لمخالفة كراسة الشروط">مرفوض (مخالف لكراسة الشروط)</option>
-                    </optgroup>
-                  </select>
+              {/* Footer: القبول الفني لإجمالي بنود الأعمال + درجة التقييم الفني + نتيجة التقييم الفني */}
+              <div className="border border-slate-300 rounded p-4 bg-slate-50 space-y-4">
+                <div>
+                  <div className="text-xs font-bold text-slate-800 mb-2">القبول الفني (لإجمالي بنود الأعمال):</div>
+                  <div className="flex flex-wrap gap-3">
+                    {CONTRACT_ACCEPTANCE_OPTIONS.map(opt => {
+                      const checked = activeBid.TechnicalStatus === opt;
+                      return (
+                        <label key={opt} className="inline-flex items-center gap-1.5 text-xs cursor-pointer bg-white border border-slate-300 px-3 py-1.5 rounded">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleContractAcceptanceChange(activeBid.SubmissionId, opt)}
+                            className="w-4 h-4"
+                          />
+                          <span className={checked ? 'font-bold text-slate-900' : 'text-slate-700'}>{opt}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleSaveEvaluation}
-                  className="px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl text-xs shadow-md shadow-sky-600/20"
-                >
-                  حفظ التقييم الفني لهذا العطاء 💾
-                </button>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-200">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">درجة التقييم الفني (إدخال يدوي)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max={totalEvalScore}
+                      value={activeBid.RawTechnicalScore ?? ''}
+                      onChange={(e) => handleContractScoreChange(activeBid.SubmissionId, e.target.value)}
+                      placeholder={`من ${totalEvalScore}`}
+                      className="w-full px-3 py-1.5 border border-slate-300 rounded text-xs font-mono bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">إجمالي درجة التقييم (من طلب الاحتياج)</label>
+                    <div className="px-3 py-1.5 border border-slate-200 rounded text-xs font-mono bg-slate-100 text-slate-700">
+                      {totalEvalScore}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">نتيجة التقييم الفني (المدخل ÷ الإجمالي)</label>
+                    <div className="px-3 py-1.5 border border-slate-300 rounded text-xs font-mono font-bold bg-white text-slate-900">
+                      {activeBid.RawTechnicalScore !== null && activeBid.RawTechnicalScore !== undefined && activeBid.RawTechnicalScore !== ''
+                        ? `${((parseFloat(activeBid.RawTechnicalScore) / totalEvalScore)).toFixed(4)} (${((parseFloat(activeBid.RawTechnicalScore) / totalEvalScore) * 100).toFixed(2)}%)`
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">ملاحظات فنية عامة على العطاء</label>
+                  <textarea
+                    rows="2"
+                    value={activeBid.TechnicalNotes || ''}
+                    onChange={(e) => setSubmissions(prev => prev.map(s => s.SubmissionId === activeBid.SubmissionId ? { ...s, TechnicalNotes: e.target.value } : s))}
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                    placeholder="ملاحظات اللجنة الفنية..."
+                  />
+                </div>
               </div>
 
+              {/* Cancel Entire Contract Operation & Return to NeedsRequest */}
+              <div className="border border-rose-200 bg-rose-50 rounded p-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex-1 min-w-[220px]">
+                  <div className="text-xs font-bold text-rose-900 mb-1">إلغاء العملية بالكامل وإعادتها إلى شاشة طلب الاحتياج (مطلب البداية)</div>
+                  <input
+                    type="text"
+                    value={cancelReason}
+                    onChange={e => setCancelReason(e.target.value)}
+                    placeholder="سبب الإلغاء..."
+                    className="w-full px-2.5 py-1.5 border border-rose-200 rounded text-xs bg-white"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancelAndReturn}
+                  disabled={saving}
+                  className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold rounded flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>إلغاء وإعادة للاحتياج</span>
+                </button>
+              </div>
             </div>
           )}
 
-        </div>
-      )}
-
-      {/* PHASE 2: FINANCIAL EVALUATION & AWARDING (المفاضلة المالية والترسية) */}
-      {evalPhase === 'financial_awarding' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-          
-          <div className="flex items-center justify-between border-b pb-3">
-            <div>
-              <h3 className="font-extrabold text-slate-800 text-base flex items-center gap-2">
-                <Award className="w-5 h-5 text-amber-500" />
-                <span>جدول ترتيب العطاءات المقبولة فنياً ومقارنة الأسعار</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                طبقاً للمادة 38 من القانون 182، تتم الترسية على العطاء الأفضل شروطاً والأقل سعراً بين العطاءات المقبولة فنياً.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold px-3 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
-                {acceptedSubmissions.length} عطاءات مقبولة فنياً
-              </span>
-              <span className="text-xs font-bold px-3 py-1 rounded-xl bg-rose-50 text-rose-800 border border-rose-200">
-                {rejectedSubmissions.length} عطاءات مستبعدة
-              </span>
-            </div>
-          </div>
-
-          {/* Comparative Table */}
-          <div className="overflow-x-auto border rounded-2xl shadow-sm">
-            <table className="w-full text-right text-xs">
-              <thead className="bg-slate-100 text-slate-700 font-bold border-b">
-                <tr>
-                  <th className="p-3 w-16 text-center">الترتيب</th>
-                  <th className="p-3 w-28">رقم العطاء</th>
-                  <th className="p-3">اسم الشركة / المورد</th>
-                  <th className="p-3">الوضع الفني ودرجة التقييم</th>
-                  <th className="p-3">إجمالي العطاء المالي</th>
-                  <th className="p-3">نسبة الانحراف عن المقايسة</th>
-                  <th className="p-3 text-center w-28">اختيار الفائز</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {submissions.length === 0 ? (
-                  <tr>
-                    <td colSpan="7" className="p-8 text-center text-slate-400">
-                      لا توجد عطاءات مقدمة لهذه العملية.
-                    </td>
-                  </tr>
-                ) : (
-                  submissions.map((sub, idx) => {
-                    const isAccepted = sub.TechnicalStatus?.startsWith('مقبول');
-                    const isWinner = winnerSubmissionId == sub.SubmissionId;
-                    const estVal = parseFloat(selectedTender?.EstimatedValue || 0);
-                    const diffPercent = estVal > 0 
-                      ? Math.round(((parseFloat(sub.FinancialTotalAmount || 0) - estVal) / estVal) * 100 * 10) / 10
-                      : 0;
-
-                    return (
-                      <tr 
-                        key={sub.SubmissionId} 
-                        className={`transition-colors ${
-                          !isAccepted 
-                            ? 'bg-rose-50/20 opacity-60' 
-                            : isWinner 
-                            ? 'bg-amber-50/80 font-bold' 
-                            : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <td className="p-3 text-center">
-                          {isAccepted ? (
-                            <span className={`w-7 h-7 rounded-full flex items-center justify-center font-bold font-mono text-xs mx-auto ${
-                              idx === 0 
-                                ? 'bg-amber-400 text-amber-950 shadow' 
-                                : 'bg-slate-200 text-slate-700'
-                            }`}>
-                              {idx + 1}
-                            </span>
-                          ) : (
-                            <span className="text-rose-500 font-bold">مستبعد</span>
-                          )}
-                        </td>
-
-                        <td className="p-3 font-mono font-bold text-sky-700">{sub.BidFractionSerial}</td>
-                        <td className="p-3 font-bold text-slate-800">{sub.CompanyName}</td>
-
-                        <td className="p-3">
-                          <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                            isAccepted ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                          }`}>
-                            {sub.TechnicalStatus} {sub.TechnicalScore ? `(${sub.TechnicalScore}%)` : ''}
-                          </span>
-                        </td>
-
-                        <td className="p-3 font-mono font-bold text-emerald-800 text-sm">
-                          {sub.FinancialTotalAmount?.toLocaleString()} ج.م
-                        </td>
-
-                        <td className="p-3 font-mono text-xs font-semibold">
-                          {diffPercent > 0 ? (
-                            <span className="text-rose-600">+{diffPercent}% (أعلى من المقايسة)</span>
-                          ) : diffPercent < 0 ? (
-                            <span className="text-emerald-600">{diffPercent}% (وفـر مالي)</span>
-                          ) : (
-                            <span className="text-slate-500">مطابق للمقايسة</span>
-                          )}
-                        </td>
-
-                        <td className="p-3 text-center">
-                          <input
-                            type="radio"
-                            name="winnerRadio"
-                            disabled={!isAccepted}
-                            checked={winnerSubmissionId == sub.SubmissionId}
-                            onChange={() => {
-                              setWinnerSubmissionId(sub.SubmissionId);
-                              setCommitteeRecommendation(
-                                `توصي لجنة البت بالترسية على شركة (${sub.CompanyName}) بصفتها صاحب العطاء الأقل سعراً والمقبول فنياً بإجمالي قدره (${sub.FinancialTotalAmount?.toLocaleString()} ج.م).`
-                              );
-                            }}
-                            className="w-4 h-4 text-emerald-600 cursor-pointer disabled:cursor-not-allowed"
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Committee Official Recommendation Box */}
-          <div className="space-y-2 border-t pt-4">
-            <label className="block text-xs font-bold text-slate-700">
-              توصية وقرار لجنة البت المالي والفني النهائي (المذكرة المسببة):
-            </label>
+          {/* Recommendation Box (Always visible in all cases) */}
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+            <label className="block text-xs font-bold text-slate-800">التوصية</label>
             <textarea
               rows="3"
               value={committeeRecommendation}
               onChange={(e) => setCommitteeRecommendation(e.target.value)}
-              placeholder="مثال: توصي اللجنة بالترسية على شركة (...) بصفتها صاحبة العرض الأقل سعراً والمقبول فنياً..."
-              className="w-full px-3.5 py-2.5 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500 font-semibold"
-            ></textarea>
+              placeholder="اكتب التوصية (حروف وأرقام)..."
+              className="w-full px-3 py-2 border border-slate-300 rounded text-xs outline-none focus:border-slate-500"
+            />
           </div>
-
-          {/* Action Button */}
-          <div className="pt-2">
-            <button
-              onClick={handleSaveEvaluation}
-              className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-600/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
-            >
-              <Check className="w-5 h-5" />
-              <span>اعتماد قرار البت والتوصية والانتقال لشاشة الإسناد 📑</span>
-            </button>
-          </div>
-
         </div>
       )}
 
-      {/* Official Committee Memorandum Modal (مذكرة البت والترسية الرسمية) */}
-      {showMemoModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-4xl w-full p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto" dir="rtl">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                <Printer className="w-5 h-5 text-emerald-600" />
-                <span>مذكرة لجنة البت الفني والمالي وتوصية الترسية (قانون 182 لسنة 2018)</span>
-              </h3>
-              <button onClick={() => setShowMemoModal(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+      {/* ==================== TAB 2: FINANCIAL PART ==================== */}
+      {!loading && activeTab === 'financial' && selectedTender && (
+        <div className="space-y-4 no-print">
+          {/* Estimated Cost Box (المقايسة التثمينية) */}
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+              <h2 className="text-sm font-bold text-slate-900">المقايسة التثمينية</h2>
+              <button
+                type="button"
+                onClick={handleSaveEstimatedCost}
+                disabled={saving}
+                className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded disabled:opacity-50"
+              >
+                حفظ المقايسة التثمينية
               </button>
             </div>
 
-            {/* Printable Document Sheet */}
-            <div className="border border-slate-300 rounded-xl p-8 bg-white space-y-6 text-slate-800 text-xs leading-relaxed font-sans shadow-sm print:border-none print:shadow-none">
-              
-              {/* Official Letterhead */}
-              <div className="flex items-center justify-between border-b-2 border-slate-800 pb-4">
-                <div className="space-y-1">
-                  <div className="font-extrabold text-sm">وزارة الإسكان والمرافق والمجتمعات العمرانية</div>
-                  <div className="font-bold text-xs">الشركة القابضة لمياه الشرب والصرف الصحي</div>
-                  <div className="font-bold text-xs text-sky-900">شركة الصرف الصحي بالإسكندرية (ش.م.ت.م)</div>
-                  <div className="text-[11px] text-slate-600">الإدارة العامة للعقود والمشتريات - لجنة البت</div>
-                </div>
-                <div className="text-left space-y-1">
-                  <div className="font-bold">رقم العملية: <span className="font-mono">{selectedTender?.TenderNumber}</span></div>
-                  <div>السنة المالية: <span className="font-mono">{selectedTender?.FiscalYear || '2025/2026'}</span></div>
-                  <div>المقايسة التقديرية: <span className="font-mono font-bold">{selectedTender?.EstimatedValue?.toLocaleString()} ج.م</span></div>
-                </div>
-              </div>
-
-              {/* Title */}
-              <div className="text-center space-y-1 my-4">
-                <h2 className="text-base font-extrabold underline decoration-2 underline-offset-4">
-                  مذكرة لجنة البت الفني والمالي وقرار الترسية
-                </h2>
-                <p className="text-xs text-slate-600">
-                  بشأن العملية: <span className="font-bold">{selectedTender?.OperationName || selectedTender?.TenderName}</span>
-                </p>
-              </div>
-
-              {/* Legal Narrative */}
-              <p>
-                بناءً على أحكام القانون رقم 182 لسنة 2018 بشأن تنظيم التعاقدات التي تبرمها الجهات العامة ولائحته التنفيذية، اجتمعت لجنة البت الفني والمالي المشكلة بالقرار رقم (...)، للنظر في نتائج التفريغ الفني والمالي للعطاءات المقدمة لعملية ({selectedTender?.OperationName}) بطريقة ({selectedTender?.TenderMethod}).
-              </p>
-
-              {/* Comparison Matrix */}
-              <table className="w-full text-right border-collapse border border-slate-300 text-[11px]">
-                <thead className="bg-slate-100 font-bold">
-                  <tr>
-                    <th className="border border-slate-300 p-2 text-center">الترتيب</th>
-                    <th className="border border-slate-300 p-2">اسم الشركة المتقدمة</th>
-                    <th className="border border-slate-300 p-2">التقييم الفني والمطابقة</th>
-                    <th className="border border-slate-300 p-2">القيمة المالية الإجمالية</th>
-                    <th className="border border-slate-300 p-2">موقف اللجنة</th>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700">
+                    <th className="border border-slate-300 p-2 w-10 text-center">م</th>
+                    <th className="border border-slate-300 p-2 text-right">البند</th>
+                    <th className="border border-slate-300 p-2 w-24 text-center">الوحدة</th>
+                    <th className="border border-slate-300 p-2 w-24 text-center">الكمية</th>
+                    <th className="border border-slate-300 p-2 w-36 text-center">سعر الوحدة</th>
+                    <th className="border border-slate-300 p-2 w-36 text-center">الإجمالي</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {submissions.map((sub, i) => {
-                    const isAccepted = sub.TechnicalStatus?.startsWith('مقبول');
-                    const isWin = winnerSubmissionId == sub.SubmissionId;
+                  {tenderItems.filter(it => !it.IsCancelled).map((it, idx) => {
+                    const qty = parseFloat(it.EstimatedQuantity) || 0;
+                    const unit = parseFloat(it.EstimatedUnitPrice) || 0;
                     return (
-                      <tr key={i} className={isWin ? 'bg-emerald-50 font-bold' : ''}>
-                        <td className="border border-slate-300 p-2 text-center font-mono">{i + 1}</td>
-                        <td className="border border-slate-300 p-2 font-bold">{sub.CompanyName}</td>
-                        <td className="border border-slate-300 p-2">{sub.TechnicalStatus} {sub.TechnicalScore ? `(${sub.TechnicalScore}%)` : ''}</td>
-                        <td className="border border-slate-300 p-2 font-mono font-bold text-emerald-900">
-                          {sub.FinancialTotalAmount?.toLocaleString()} ج.م
+                      <tr key={it.ItemId || idx}>
+                        <td className="border border-slate-300 p-2 text-center font-mono">{idx + 1}</td>
+                        <td className="border border-slate-300 p-2 font-semibold">{it.ItemDescription}</td>
+                        <td className="border border-slate-300 p-2 text-center">{it.Unit}</td>
+                        <td className="border border-slate-300 p-2 text-center font-mono">{qty}</td>
+                        <td className="border border-slate-300 p-1.5">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={it.EstimatedUnitPrice ?? ''}
+                            onChange={(e) => handleEstimatedPriceChange(it.ItemId, e.target.value)}
+                            className="w-full px-2 py-1 border border-slate-300 rounded text-xs font-mono text-center"
+                          />
                         </td>
-                        <td className="border border-slate-300 p-2">
-                          {isWin ? 'العطاء الفائز المرشح للترسية' : isAccepted ? 'مقبول فنياً' : 'مستبعد فنياً'}
+                        <td className="border border-slate-300 p-2 text-center font-mono font-bold">
+                          {(qty * unit).toLocaleString()}
                         </td>
                       </tr>
                     );
                   })}
+                  <tr className="bg-slate-50 font-bold">
+                    <td colSpan="5" className="border border-slate-300 p-2 text-left">إجمالي المقايسة التثمينية</td>
+                    <td className="border border-slate-300 p-2 text-center font-mono">
+                      {estimatedCostTotal.toLocaleString()} ج.م
+                    </td>
+                  </tr>
                 </tbody>
               </table>
+            </div>
+          </div>
 
-              {/* Recommendation */}
-              <div className="bg-slate-50 border p-4 rounded-xl space-y-2">
-                <div className="font-extrabold text-xs text-slate-800">قرار وتوصية اللجنة:</div>
-                <p className="text-xs text-slate-700 leading-relaxed font-semibold">
-                  {committeeRecommendation || 'توصي اللجنة بالترسية على العطاء الأفضل شروطاً والأقل سعراً والمقبول فنياً.'}
-                </p>
+          {/* Practice Mode (الممارسات) — Re-enter final prices */}
+          {(isPracticeMethod || practiceEnabled) && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <div className="flex items-center gap-3">
+                  <label className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={practiceEnabled}
+                      onChange={(e) => setPracticeEnabled(e.target.checked)}
+                      className="w-4 h-4"
+                    />
+                    <span>أسعار نهائية بعد الممارسة</span>
+                  </label>
+                </div>
+                {practiceEnabled && (
+                  <div className="flex items-center gap-2 text-xs">
+                    <label className="text-slate-600 font-semibold">تاريخ الممارسة:</label>
+                    <input
+                      type="date"
+                      value={practiceDate}
+                      onChange={e => setPracticeDate(e.target.value)}
+                      className="px-2 py-1 border border-slate-300 rounded text-xs"
+                    />
+                  </div>
+                )}
               </div>
 
-              {/* Signatures of Committee */}
-              <div className="pt-8 grid grid-cols-4 gap-4 text-center text-xs font-bold border-t mt-8">
-                <div>
-                  <div>عضو اللجنة الفني</div>
-                  <div className="text-[10px] text-slate-400 mt-1">مهندس استشاري / مختص</div>
-                  <div className="mt-8">........................</div>
+              {practiceEnabled && (
+                <div className="space-y-4">
+                  {rankedFinancialBids.map(sub => (
+                    <div key={sub.SubmissionId} className="border border-slate-300 rounded overflow-hidden">
+                      <div className="bg-slate-100 px-3 py-1.5 text-xs font-bold flex items-center justify-between">
+                        <span>{sub.CompanyName} (عطاء {sub.BidFractionSerial})</span>
+                        <span className="font-mono">
+                          الإجمالي بعد الممارسة: {getBidEffectiveTotal(sub).toLocaleString()} ج.م
+                        </span>
+                      </div>
+                      <table className="w-full border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-300">
+                            <th className="p-2 text-right">البند</th>
+                            <th className="p-2 w-20 text-center">الكمية</th>
+                            <th className="p-2 w-28 text-center">السعر الأصلي</th>
+                            <th className="p-2 w-36 text-center">السعر النهائي بعد الممارسة</th>
+                            <th className="p-2 w-32 text-center">الإجمالي النهائي</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(sub.items || []).filter(bi => !bi.IsCancelled).map(bi => {
+                            const qty = parseFloat(bi.Quantity) || 0;
+                            const orig = parseFloat(bi.UnitPrice ?? bi.QuotedUnitPrice) || 0;
+                            const finalUnit = bi.PracticeUnitPrice !== null && bi.PracticeUnitPrice !== undefined && bi.PracticeUnitPrice !== ''
+                              ? parseFloat(bi.PracticeUnitPrice)
+                              : orig;
+                            return (
+                              <tr key={bi.BidItemId} className="border-b border-slate-200">
+                                <td className="p-2">{bi.ItemName}</td>
+                                <td className="p-2 text-center font-mono">{qty}</td>
+                                <td className="p-2 text-center font-mono text-slate-500">{orig.toLocaleString()}</td>
+                                <td className="p-1.5">
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={bi.PracticeUnitPrice ?? ''}
+                                    placeholder={String(orig)}
+                                    onChange={(e) => handleBidItemFieldChange(sub.SubmissionId, bi.BidItemId, 'PracticeUnitPrice', e.target.value)}
+                                    className="w-full px-2 py-1 border border-slate-300 rounded text-xs font-mono text-center"
+                                  />
+                                </td>
+                                <td className="p-2 text-center font-mono font-bold">
+                                  {(finalUnit * qty).toLocaleString()}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
                 </div>
-                <div>
-                  <div>عضو اللجنة المالي</div>
-                  <div className="text-[10px] text-slate-400 mt-1">مدير الإدارة المالية</div>
-                  <div className="mt-8">........................</div>
-                </div>
-                <div>
-                  <div>عضو اللجنة القانوني</div>
-                  <div className="text-[10px] text-slate-400 mt-1">ممثل الإدارة القانونية</div>
-                  <div className="mt-8">........................</div>
-                </div>
-                <div>
-                  <div>رئيس لجنة البت</div>
-                  <div className="text-[10px] text-slate-400 mt-1">رئيس قطاع المشروعات</div>
-                  <div className="mt-8">........................</div>
-                </div>
+              )}
+            </div>
+          )}
+
+          {/* Comparison Table: Whole Bid (Contracts OR Non-Split Supplies) */}
+          {(isContracts || !allowSplit) && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="border-b border-slate-200 pb-2">
+                <h2 className="text-sm font-bold text-slate-900">
+                  تقييم العطاءات المقبولة فنياً — {isPointSystem ? 'نظام النقاط (ترتيب تصاعدي حسب المالي ÷ الفني)' : 'ترتيب حسب الأقل سعراً'}
+                </h2>
               </div>
 
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse border border-slate-300 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700">
+                      <th className="border border-slate-300 p-2 w-14 text-center">الترتيب</th>
+                      <th className="border border-slate-300 p-2 text-right">اسم الشركة</th>
+                      <th className="border border-slate-300 p-2 text-center">القبول الفني</th>
+                      {isPointSystem && (
+                        <>
+                          <th className="border border-slate-300 p-2 text-center">الدرجة الفنية</th>
+                          <th className="border border-slate-300 p-2 text-center">نتيجة التقييم</th>
+                        </>
+                      )}
+                      <th className="border border-slate-300 p-2 text-center">القيمة المالية</th>
+                      {isPointSystem && (
+                        <th className="border border-slate-300 p-2 text-center">المالي ÷ الفني</th>
+                      )}
+                      <th className="border border-slate-300 p-2 text-center">المقارنة بالمقايسة</th>
+                      <th className="border border-slate-300 p-2 w-20 text-center">ترسية</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rankedFinancialBids.length === 0 ? (
+                      <tr>
+                        <td colSpan={isPointSystem ? 9 : 6} className="border border-slate-300 p-6 text-center text-slate-500">
+                          لا توجد عطاءات مقبولة فنياً {isPointSystem ? `ومجتازة لنسبة القبول (${minPassingScore}%)` : ''} حتى الآن.
+                        </td>
+                      </tr>
+                    ) : (
+                      rankedFinancialBids.map((sub, idx) => {
+                        const isWin = String(winnerSubmissionId) === String(sub.SubmissionId) || (!winnerSubmissionId && idx === 0);
+                        return (
+                          <tr key={sub.SubmissionId} className={isWin ? 'bg-emerald-50 font-semibold' : ''}>
+                            <td className="border border-slate-300 p-2 text-center font-mono font-bold">{idx + 1}</td>
+                            <td className="border border-slate-300 p-2">{sub.CompanyName}</td>
+                            <td className="border border-slate-300 p-2 text-center">{sub.TechnicalStatus}</td>
+                            {isPointSystem && (
+                              <>
+                                <td className="border border-slate-300 p-2 text-center font-mono">{sub.rawScoreVal} / {totalEvalScore}</td>
+                                <td className="border border-slate-300 p-2 text-center font-mono">{sub.techPct.toFixed(2)}%</td>
+                              </>
+                            )}
+                            <td className="border border-slate-300 p-2 text-center font-mono font-bold">
+                              {sub.effectiveTotal.toLocaleString()} ج.م
+                            </td>
+                            {isPointSystem && (
+                              <td className="border border-slate-300 p-2 text-center font-mono font-bold">
+                                {sub.finToTechRatio !== null ? sub.finToTechRatio.toFixed(2) : '—'}
+                              </td>
+                            )}
+                            <td className="border border-slate-300 p-2 text-center font-mono">
+                              {estimatedCostTotal > 0 ? (
+                                sub.withinEstimate
+                                  ? <span className="text-emerald-700">أقل / مطابق ({sub.diffPct}%)</span>
+                                  : <span className="text-rose-700">أعلى من المقايسة (+{sub.diffPct}%)</span>
+                              ) : '—'}
+                            </td>
+                            <td className="border border-slate-300 p-2 text-center">
+                              <input
+                                type="radio"
+                                name="winnerRadio"
+                                checked={isWin}
+                                onChange={() => setWinnerSubmissionId(String(sub.SubmissionId))}
+                                className="w-4 h-4 cursor-pointer"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
+          )}
 
-            <div className="flex justify-end gap-3 pt-3 border-t">
-              <button
-                onClick={() => window.print()}
-                className="px-6 py-2.5 bg-slate-900 text-white font-bold rounded-xl text-xs flex items-center gap-2"
-              >
-                <Printer className="w-4 h-4" />
-                <span>طباعة المذكرة الرسمية</span>
-              </button>
+          {/* Split-Awarding Comparison Table (Supplies & قابلة للتجزئة) */}
+          {isSupplies && allowSplit && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="border-b border-slate-200 pb-2">
+                <h2 className="text-sm font-bold text-slate-900">
+                  تقييم العطاءات بالبنود — توريدات (عملية قابلة للتجزئة)
+                </h2>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse border border-slate-300 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700">
+                      <th className="border border-slate-300 p-2 w-10 text-center">م</th>
+                      <th className="border border-slate-300 p-2 text-right">البند</th>
+                      <th className="border border-slate-300 p-2 w-20 text-center">الكمية</th>
+                      <th className="border border-slate-300 p-2 w-28 text-center">المقايسة (الإجمالي)</th>
+                      {submissions.map(sub => (
+                        <th key={sub.SubmissionId} className="border border-slate-300 p-2 text-center min-w-[130px]">
+                          {sub.CompanyName}
+                        </th>
+                      ))}
+                      <th className="border border-slate-300 p-2 w-44 text-center">المرسى عليه البند</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tenderItems.filter(it => !it.IsCancelled).map((it, idx) => {
+                      const qty = parseFloat(it.EstimatedQuantity) || 0;
+                      const estTotal = (parseFloat(it.EstimatedUnitPrice) || 0) * qty;
+                      return (
+                        <tr key={it.ItemId || idx}>
+                          <td className="border border-slate-300 p-2 text-center font-mono">{idx + 1}</td>
+                          <td className="border border-slate-300 p-2 font-semibold">{it.ItemDescription}</td>
+                          <td className="border border-slate-300 p-2 text-center font-mono">{qty}</td>
+                          <td className="border border-slate-300 p-2 text-center font-mono">{estTotal.toLocaleString()}</td>
+                          {submissions.map(sub => {
+                            const bi = sub.items?.find(x => String(x.TenderItemId) === String(it.ItemId) || x.ItemName === it.ItemDescription);
+                            const acceptedItem = bi && isAcceptedText(bi.TechnicalStatus || bi.TechnicalEvaluation);
+                            const unit = bi ? getItemEffectiveUnit(bi) : 0;
+                            const total = unit * qty;
+                            return (
+                              <td key={sub.SubmissionId} className={`border border-slate-300 p-2 text-center font-mono ${acceptedItem ? '' : 'bg-slate-50 text-slate-400'}`}>
+                                {acceptedItem ? total.toLocaleString() : 'غير مقبول فنياً'}
+                              </td>
+                            );
+                          })}
+                          <td className="border border-slate-300 p-1.5">
+                            <select
+                              value={itemAwards[it.ItemId] || ''}
+                              onChange={e => setItemAwards(prev => ({ ...prev, [it.ItemId]: e.target.value }))}
+                              className="w-full px-2 py-1 border border-slate-300 rounded text-xs bg-white"
+                            >
+                              <option value="">— اختر المرسى عليه —</option>
+                              {submissions.map(sub => {
+                                const bi = sub.items?.find(x => String(x.TenderItemId) === String(it.ItemId) || x.ItemName === it.ItemDescription);
+                                if (!bi || !isAcceptedText(bi.TechnicalStatus || bi.TechnicalEvaluation)) return null;
+                                return (
+                                  <option key={sub.SubmissionId} value={sub.SubmissionId}>
+                                    {sub.CompanyName}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
+          )}
+
+          {/* Recommendation Box (Always visible in all cases) */}
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+            <label className="block text-xs font-bold text-slate-800">التوصية</label>
+            <textarea
+              rows="3"
+              value={committeeRecommendation}
+              onChange={(e) => setCommitteeRecommendation(e.target.value)}
+              placeholder="اكتب التوصية (حروف وأرقام)..."
+              className="w-full px-3 py-2 border border-slate-300 rounded text-xs outline-none focus:border-slate-500"
+            />
           </div>
         </div>
       )}
 
+      {/* ==================== TAB 3: REPORTS ==================== */}
+      {!loading && activeTab === 'reports' && (
+        <EvaluationReports
+          selectedTender={selectedTender}
+          submissions={submissions}
+          tenderItems={tenderItems}
+          winnerSubmissionId={winnerSubmissionId}
+          itemAwards={itemAwards}
+          committeeChair={committeeChair}
+          setCommitteeChair={setCommitteeChair}
+          committeeMembers={committeeMembers}
+          setCommitteeMembers={setCommitteeMembers}
+          committeeRecommendation={committeeRecommendation}
+        />
+      )}
     </div>
   );
 }
