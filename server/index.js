@@ -1082,6 +1082,14 @@ app.get('/api/tenders/:id/booklet/download', authenticateToken, async (req, res)
 // 5. STEP 3: ENVELOPE OPENING & COMPARATIVE BID EVALUATION
 // ============================================================================
 
+// توحيد حالة التقييم الفني مع قيود قاعدة البيانات (مقبول / مرفوض / تحت التقييم)
+const normalizeTechnicalStatus = (v) => {
+  const t = String(v || '').trim();
+  if (t.startsWith('مقبول')) return 'مقبول';
+  if (t.includes('مرفوض')) return 'مرفوض';
+  return 'تحت التقييم';
+};
+
 app.get('/api/tenders/:tenderId/submissions', authenticateToken, async (req, res) => {
   try {
     const { tenderId } = req.params;
@@ -1155,6 +1163,20 @@ app.put('/api/tenders/:tenderId/opening-session', authenticateToken, requireRole
   }
 });
 
+// تحديث تاريخ فض المظاريف للعملية
+app.put('/api/tenders/:tenderId/opening-date', authenticateToken, requireRoles('Admin', 'CommitteeMember', 'TenderOfficer'), async (req, res) => {
+  try {
+    const { tenderId } = req.params;
+    const { envelopeOpeningDate } = req.body;
+    await query('UPDATE Tenders SET EnvelopeOpeningDate = @d WHERE TenderId = @id', { d: envelopeOpeningDate || null, id: tenderId });
+    res.json({ success: true, envelopeOpeningDate });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+require('./envelopeOpening')(app, query, authenticateToken);
+
 // Submissions with System Validation against Blacklisted Vendors & Auto Price Calculation
 app.post('/api/submissions', authenticateToken, requireRoles('Admin', 'CommitteeMember'), async (req, res) => {
   try {
@@ -1167,6 +1189,7 @@ app.post('/api/submissions', authenticateToken, requireRoles('Admin', 'Committee
       hasEInvoiceModel, hasAdvancePaymentCert, hasPreviousWorks, hasVATCert, hasCatalog,
       hasCert14S, hasCert4S, hasApprovalCert, sampleSubmitted, sampleNumber, sampleDeliveryDate, sampleNotes,
       envelopeStage, financialEnvelopeOpened, technicalStatus, technicalScore, technicalNotes, financialNotes,
+      papersCount,
       items
     } = req.body;
 
@@ -1183,9 +1206,13 @@ app.post('/api/submissions', authenticateToken, requireRoles('Admin', 'Committee
       });
     }
 
-    const existing = await query('SELECT COUNT(*) as count FROM BidSubmissions WHERE TenderId = @tenderId', { tenderId });
-    const count = (existing && existing[0] && existing[0].count ? existing[0].count : 0) + 1;
-    const bidFractionSerial = `${count}/${count}`;
+    // الرقم التسلسلي للمظروف = أكبر رقم موجود على العملية + 1 (يقرأ القديم n/n أيضاً)
+    const maxRes = await query(`
+      SELECT ISNULL(MAX(TRY_CAST(LEFT(BidFractionSerial, CHARINDEX('/', BidFractionSerial + '/') - 1) AS INT)), 0) AS maxSerial
+      FROM BidSubmissions WHERE TenderId = @tenderId
+    `, { tenderId });
+    const count = ((maxRes && maxRes[0] && maxRes[0].maxSerial) || 0) + 1;
+    const bidFractionSerial = String(count);
 
     // Item pricing calculation: Quoted_Unit_Price * Estimated_Quantity
     let financialTotal = 0;
@@ -1201,7 +1228,7 @@ app.post('/api/submissions', authenticateToken, requireRoles('Admin', 'Committee
         CommercialRegisterValidUntil, HasTaxCard, TaxCardNo, TaxCardValidUntil, HasFederationCert, FederationGrade,
         HasEInvoiceModel, HasAdvancePaymentCert, HasPreviousWorks, HasVATCert, HasCatalog, HasCert14S, HasCert4S,
         HasApprovalCert, SampleSubmitted, SampleNumber, SampleDeliveryDate, SampleNotes, TechnicalStatus, TechnicalScore,
-        EnvelopeStage, FinancialEnvelopeOpened, TechnicalNotes, FinancialNotes, FinancialTotalAmount, IsDeleted
+        EnvelopeStage, FinancialEnvelopeOpened, TechnicalNotes, FinancialNotes, FinancialTotalAmount, PapersCount, IsDeleted
       ) VALUES (
         @tenderId, @vendorId, @bidFractionSerial, @initialInsuranceAmount, @guaranteePaymentMethod, @initialInsuranceStatus,
         @receiptNumber, @receiptDate, @checkNumber, @bankName, @checkDate, @guaranteeLetterNo, @guaranteeLetterIssueDate, @guaranteeLetterExpiryDate,
@@ -1209,7 +1236,7 @@ app.post('/api/submissions', authenticateToken, requireRoles('Admin', 'Committee
         @commercialRegisterValidUntil, @hasTaxCard, @taxCardNo, @taxCardValidUntil, @hasFederationCert, @federationGrade,
         @hasEInvoiceModel, @hasAdvancePaymentCert, @hasPreviousWorks, @hasVATCert, @hasCatalog, @hasCert14S, @hasCert4S,
         @hasApprovalCert, @sampleSubmitted, @sampleNumber, @sampleDeliveryDate, @sampleNotes, @technicalStatus, @technicalScore,
-        @envelopeStage, @financialEnvelopeOpened, @technicalNotes, @financialNotes, @financialTotal, 0
+        @envelopeStage, @financialEnvelopeOpened, @technicalNotes, @financialNotes, @financialTotal, @papersCount, 0
       )
     `, {
       tenderId, vendorId, bidFractionSerial,
@@ -1227,13 +1254,14 @@ app.post('/api/submissions', authenticateToken, requireRoles('Admin', 'Committee
       hasPreviousWorks: hasPreviousWorks ? 1 : 0, hasVATCert: hasVATCert ? 1 : 0, hasCatalog: hasCatalog ? 1 : 0,
       hasCert14S: hasCert14S ? 1 : 0, hasCert4S: hasCert4S ? 1 : 0, hasApprovalCert: hasApprovalCert ? 1 : 0,
       sampleSubmitted: sampleSubmitted ? 1 : 0, sampleNumber: sampleNumber || null, sampleDeliveryDate: sampleDeliveryDate || null, sampleNotes: sampleNotes || null,
-      technicalStatus: technicalStatus || 'تحت التقييم',
+      technicalStatus: normalizeTechnicalStatus(technicalStatus),
       technicalScore: parseFloat(technicalScore) || 0,
       envelopeStage: envelopeStage || 'فني',
       financialEnvelopeOpened: financialEnvelopeOpened ? 1 : 0,
       technicalNotes: technicalNotes || null,
       financialNotes: financialNotes || null,
-      financialTotal
+      financialTotal,
+      papersCount: (papersCount === '' || papersCount == null) ? null : parseInt(papersCount, 10) || 0
     });
 
     const submissionId = result.lastID || count;
@@ -1289,6 +1317,7 @@ app.put('/api/submissions/:id', authenticateToken, requireRoles('Admin', 'Commit
       guaranteeLetterIssueDate, guaranteeLetterExpiryDate, deductionNoteNo, deductionNoteDate, deductionEntity,
       hasCommercialRegister, hasTaxCard, hasFederationCert, hasEInvoiceModel, hasVATCert, sampleSubmitted,
       envelopeStage, financialEnvelopeOpened, technicalStatus, technicalScore, technicalNotes, financialNotes,
+      papersCount,
       items
     } = req.body;
 
@@ -1325,7 +1354,8 @@ app.put('/api/submissions/:id', authenticateToken, requireRoles('Admin', 'Commit
         FinancialEnvelopeOpened = @financialEnvelopeOpened,
         TechnicalNotes = @technicalNotes,
         FinancialNotes = @financialNotes,
-        FinancialTotalAmount = @financialTotal
+        FinancialTotalAmount = @financialTotal,
+        PapersCount = @papersCount
       WHERE SubmissionId = @id
     `, {
       id,
@@ -1342,13 +1372,14 @@ app.put('/api/submissions/:id', authenticateToken, requireRoles('Admin', 'Commit
       hasEInvoiceModel: hasEInvoiceModel ? 1 : 0,
       hasVATCert: hasVATCert ? 1 : 0,
       sampleSubmitted: sampleSubmitted ? 1 : 0,
-      technicalStatus: technicalStatus || 'تحت التقييم',
+      technicalStatus: normalizeTechnicalStatus(technicalStatus),
       technicalScore: parseFloat(technicalScore) || 0,
       envelopeStage: envelopeStage || 'فني',
       financialEnvelopeOpened: financialEnvelopeOpened ? 1 : 0,
       technicalNotes: technicalNotes || null,
       financialNotes: financialNotes || null,
-      financialTotal
+      financialTotal,
+      papersCount: (papersCount === '' || papersCount == null) ? null : parseInt(papersCount, 10) || 0
     });
 
     // Update or insert items

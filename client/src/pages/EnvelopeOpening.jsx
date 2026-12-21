@@ -1,1077 +1,373 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { 
-  FolderOpen, 
-  Search, 
-  ShieldAlert, 
-  CheckSquare, 
-  Plus, 
-  Trash2, 
-  Layers, 
-  AlertCircle,
-  FileCheck2,
-  Lock,
-  Unlock,
-  Printer,
-  X,
-  Building2,
-  Calendar,
-  CheckCircle2,
-  XCircle,
-  HelpCircle,
-  ChevronDown,
-  ChevronUp,
-  FileText
-} from 'lucide-react';
+import { Printer, X, StickyNote, Paperclip } from 'lucide-react';
+import { DialogHost, showError, showSuccess } from './AppDialog';
+
+const UNITS = ['طقم', 'عدد', 'متر', 'علبة', 'كيلة', 'طن', 'مقطوعية', 'لتر', 'باكت'];
+const METHODS = ['نقداً', 'شيك', 'خطاب ضمان', 'خصم من مستحقاته'];
+const DOCS = [['hasEInvoiceModel', 'نموذج الفاتورة الإلكترونية'], ['hasPaymentsModel', 'نموذج الدفعات'], ['hasPreviousWorks', 'سابقات أعمال'], ['hasVATCert', 'شهادة القيمة المضافة سارية'], ['hasCatalog', 'كتالوج'], ['hasAdvancePaymentCert', 'شهادة الدفعات المقدمة'], ['hasCert14S', 'شهادة 14 س'], ['hasCert4S', 'شهادة 4 س'], ['hasApprovalCert', 'شهادة الاعتماد']];
+const today = () => new Date().toLocaleDateString('en-CA');
+const day = (d) => (d ? String(d).split('T')[0] : '');
+const num = (n) => Number(n || 0).toLocaleString('en-US');
+const opName = (t) => t?.OperationName || t?.TenderName || '—';
+const two = (t) => ['مظروفين', 'مظروفيين'].includes(t?.SubmittalType);
+const box = 'bg-white rounded-2xl border border-slate-200 p-4 space-y-3';
+const inp = 'w-full bg-white px-2 py-1.5 border border-slate-300 rounded-lg read-only:bg-slate-100';
+const td = 'border border-slate-300 p-2';
+
+function F({ label, ...p }) {
+  return <label className="block font-bold text-slate-600">{label}<input className={inp} {...p} /></label>;
+}
 
 export default function EnvelopeOpening() {
   const [tenders, setTenders] = useState([]);
-  const [vendors, setVendors] = useState([]);
-  const [selectedTenderId, setSelectedTenderId] = useState('');
+  const [parties, setParties] = useState([]);
+  const [accounts, setAccounts] = useState({});
+  const [selectedTenderId, setTenderId] = useState('');
   const [submissions, setSubmissions] = useState([]);
   const [tenderItems, setTenderItems] = useState([]);
-  const [loading, setLoading] = useState(false);
-
-  // Active Session Filter for Two Envelopes (فني vs مالي)
-  const [sessionPhase, setSessionPhase] = useState('technical'); // 'technical' | 'financial'
-
-  // Drawer / Modal for Opening a specific submission
-  const [activeSubmission, setActiveSubmission] = useState(null);
-  const [isNewBidModalOpen, setIsNewBidModalOpen] = useState(false);
+  const [openingDate, setOpeningDate] = useState(today());
+  const [newName, setNewName] = useState('');
+  const [bid, setBid] = useState(null);      // العطاء المختار
+  const [opened, setOpened] = useState(false); // المظروف مفتوح
+  const [popup, setPopup] = useState(null);  // { key, type }
   const [showMinutesModal, setShowMinutesModal] = useState(false);
 
-  // New Bid Form State
-  const [selectedVendorId, setSelectedVendorId] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('نقداً');
-  const [receiptNumber, setReceiptNumber] = useState('');
-  const [receiptDate, setReceiptDate] = useState(new Date().toISOString().split('T')[0]);
-  const [checkNumber, setCheckNumber] = useState('');
-  const [bankName, setBankName] = useState('');
-  const [checkDate, setCheckDate] = useState('');
-  const [guaranteeLetterNo, setGuaranteeLetterNo] = useState('');
-  const [guaranteeLetterExpiryDate, setGuaranteeLetterExpiryDate] = useState('');
-  const [initialInsuranceAmount, setInitialInsuranceAmount] = useState(0);
+  const selectedTender = tenders.find((t) => String(t.TenderId) === String(selectedTenderId));
+  const isTwoEnvelopes = two(selectedTender);
+  const sessionPhase = 'financial';
+  const isContract = /تعاقد|مقاول|أعمال/.test(selectedTender?.OperationType || '');
+  const required = Number(selectedTender?.InitialGuaranteeAmount || 0);
 
-  // Technical Checklist
-  const [checklist, setChecklist] = useState({
-    hasCommercialRegister: true,
-    hasTaxCard: true,
-    hasFederationCert: false,
-    hasEInvoiceModel: true,
-    hasAdvancePaymentCert: false,
-    hasPreviousWorks: true,
-    hasVATCert: true,
-    hasCatalog: false,
-    hasCert14S: false,
-    hasCert4S: false,
-    sampleSubmitted: false,
-    sampleNumber: '',
-    sampleNotes: ''
-  });
-
-  // Dynamic Bid Items for Active Form
-  const [activeItems, setActiveItems] = useState([]);
-  const [activeTechnicalNotes, setActiveTechnicalNotes] = useState('');
-  const [activeFinancialNotes, setActiveFinancialNotes] = useState('');
+  const loadAccounts = async () => {
+    const { data } = await axios.get('/api/party-accounts');
+    setAccounts(Object.fromEntries(data.map((a) => [a.CompanyName, Number(a.AccountBalance)])));
+  };
 
   useEffect(() => {
-    fetchInitialData();
+    (async () => {
+      try {
+        const [t, s, c] = await Promise.all([axios.get('/api/tenders'), axios.get('/api/registry/supply'), axios.get('/api/registry/contracts')]);
+        setTenders(t.data || []);
+        setParties([
+          ...(s.data || []).flatMap((g) => g.vendors.map((v) => ({ ...v, type: 'مورد' }))),
+          ...(c.data || []).flatMap((g) => g.subGroups.flatMap((sg) => sg.contractors.map((x) => ({ ...x, type: 'مقاول', branch: x.FederationBranch, grade: x.FederationGrade })))),
+        ]);
+        await loadAccounts();
+      } catch (e) { showError(e, 'تعذر تحميل البيانات'); }
+    })();
   }, []);
 
-  useEffect(() => {
-    if (selectedTenderId) {
-      loadTenderDetails(selectedTenderId);
-    }
-  }, [selectedTenderId]);
-
-  const fetchInitialData = async () => {
-    try {
-      setLoading(true);
-      const [tRes, vRes] = await Promise.all([
-        axios.get('/api/tenders'),
-        axios.get('/api/vendors')
-      ]);
-      setTenders(tRes.data || []);
-      setVendors(vRes.data || []);
-      if (tRes.data && tRes.data.length > 0) {
-        setSelectedTenderId(tRes.data[0].TenderId);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+  const loadTender = async (id) => {
+    setBid(null); setSubmissions([]); setTenderItems([]);
+    if (!id) return;
+    const [s, i] = await Promise.all([axios.get(`/api/tenders/${id}/submissions`), axios.get(`/api/tenders/${id}/items`)]);
+    setSubmissions(s.data || []); setTenderItems(i.data || []);
   };
 
-  const loadTenderDetails = async (tenderId) => {
-    try {
-      setLoading(true);
-      const [sRes, iRes] = await Promise.all([
-        axios.get(`/api/tenders/${tenderId}/submissions`),
-        axios.get(`/api/tenders/${tenderId}/items`)
-      ]);
-      setSubmissions(sRes.data || []);
-      setTenderItems(iRes.data || []);
-
-      const currentTender = tenders.find(t => t.TenderId == tenderId);
-      if (currentTender) {
-        setInitialInsuranceAmount(currentTender.InitialGuaranteeAmount || 0);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+  const pickTender = (id) => {
+    setTenderId(id);
+    setOpeningDate(day(tenders.find((t) => String(t.TenderId) === id)?.EnvelopeOpeningDate) || today());
+    loadTender(id);
   };
 
-  const selectedTender = tenders.find(t => t.TenderId == selectedTenderId);
-  const selectedVendor = vendors.find(v => v.VendorId == selectedVendorId);
-
-  const isTwoEnvelopes = selectedTender?.SubmittalType === 'مظروفيين' || selectedTender?.SubmittalType === 'مظروفين';
-  const isPointSystem = selectedTender?.TechnicalEvaluationMethod === 'نظام نقاط';
-  const minPassingScore = parseFloat(selectedTender?.MinPassingScore) || 70;
-
-  // Initialize Items for a new or existing bid
-  const initItemsForSubmission = (existingBidItems = []) => {
-    return tenderItems.map((masterItem, idx) => {
-      const match = existingBidItems.find(bi => bi.TenderItemId == masterItem.ItemId || bi.ItemName === masterItem.ItemDescription);
-      
-      // Setup default criteria scores if point system
-      let initialCriteriaScores = [];
-      if (isPointSystem) {
-        const criteriaDefs = masterItem.criteriaList && masterItem.criteriaList.length > 0
-          ? masterItem.criteriaList
-          : [
-              { name: 'مطابقة المواصفات الفنية وجودة الخامات', maxScore: 40 },
-              { name: 'سابقة الأعمال والخبرة في مشروعات مماثلة', maxScore: 25 },
-              { name: 'شهادات الجودة وفترات الضمان المعتمدة', maxScore: 20 },
-              { name: 'البرنامج الزمني للتوريد وسرعة الاستجابة', maxScore: 15 }
-            ];
-
-        initialCriteriaScores = criteriaDefs.map(c => {
-          const prevCrit = (match?.criteriaScores || []).find(sc => sc.name === c.name);
-          return {
-            name: c.name,
-            maxScore: parseFloat(c.maxScore) || 25,
-            score: prevCrit ? parseFloat(prevCrit.score) : parseFloat(c.maxScore) // default full
-          };
-        });
-      }
-
-      const totalItemScore = initialCriteriaScores.reduce((acc, c) => acc + (parseFloat(c.score) || 0), 0);
-
-      return {
-        BidItemId: match?.BidItemId,
-        tenderItemId: masterItem.ItemId,
-        itemNumber: masterItem.ItemNumber || idx + 1,
-        itemName: masterItem.ItemDescription,
-        specs: masterItem.ItemSpecs || masterItem.Notes || '',
-        unitType: masterItem.Unit || 'عدد',
-        quantity: parseFloat(masterItem.EstimatedQuantity) || 1,
-        unitPrice: match ? parseFloat(match.UnitPrice || match.QuotedUnitPrice || 0) : 0,
-        totalPrice: match ? parseFloat(match.TotalPrice || 0) : 0,
-        technicalStatus: match?.TechnicalStatus || 'مطابق',
-        itemScore: match?.ItemScore !== undefined ? parseFloat(match.ItemScore) : totalItemScore,
-        criteriaScores: initialCriteriaScores,
-        financialDiscountPercent: match?.FinancialDiscountPercent || 0,
-        financialNotes: match?.FinancialNotes || '',
-        notes: match?.Notes || ''
-      };
-    });
+  const saveDate = async (value) => {
+    setOpeningDate(value);
+    await axios.put(`/api/tenders/${selectedTenderId}/opening-date`, { envelopeOpeningDate: value || null });
+    setTenders((list) => list.map((t) => (String(t.TenderId) === String(selectedTenderId) ? { ...t, EnvelopeOpeningDate: value } : t)));
   };
 
-  // Open existing submission for inspection/update
-  const handleOpenSubmission = (sub) => {
-    setActiveSubmission(sub);
-    setPaymentMethod(sub.GuaranteePaymentMethod || 'نقداً');
-    setReceiptNumber(sub.ReceiptNumber || '');
-    setReceiptDate(sub.ReceiptDate ? sub.ReceiptDate.split('T')[0] : '');
-    setCheckNumber(sub.CheckNumber || '');
-    setBankName(sub.BankName || '');
-    setCheckDate(sub.CheckDate ? sub.CheckDate.split('T')[0] : '');
-    setGuaranteeLetterNo(sub.GuaranteeLetterNo || '');
-    setGuaranteeLetterExpiryDate(sub.GuaranteeLetterExpiryDate ? sub.GuaranteeLetterExpiryDate.split('T')[0] : '');
-    setInitialInsuranceAmount(sub.InitialInsuranceAmount || selectedTender?.InitialGuaranteeAmount || 0);
-
-    setChecklist({
-      hasCommercialRegister: !!sub.HasCommercialRegister,
-      hasTaxCard: !!sub.HasTaxCard,
-      hasFederationCert: !!sub.HasFederationCert,
-      hasEInvoiceModel: !!sub.HasEInvoiceModel,
-      hasAdvancePaymentCert: !!sub.HasAdvancePaymentCert,
-      hasPreviousWorks: !!sub.HasPreviousWorks,
-      hasVATCert: !!sub.HasVATCert,
-      hasCatalog: !!sub.HasCatalog,
-      hasCert14S: !!sub.HasCert14S,
-      hasCert4S: !!sub.HasCert4S,
-      sampleSubmitted: !!sub.SampleSubmitted,
-      sampleNumber: sub.SampleNumber || '',
-      sampleNotes: sub.SampleNotes || ''
-    });
-
-    setActiveTechnicalNotes(sub.TechnicalNotes || '');
-    setActiveFinancialNotes(sub.FinancialNotes || '');
-    setActiveItems(initItemsForSubmission(sub.items || []));
-  };
-
-  // Open modal to add a brand new bid
-  const handleStartNewBid = () => {
-    setSelectedVendorId('');
-    setActiveSubmission(null);
-    setPaymentMethod('نقداً');
-    setReceiptNumber('');
-    setReceiptDate(new Date().toISOString().split('T')[0]);
-    setCheckNumber('');
-    setBankName('');
-    setCheckDate('');
-    setGuaranteeLetterNo('');
-    setGuaranteeLetterExpiryDate('');
-    setInitialInsuranceAmount(selectedTender?.InitialGuaranteeAmount || 0);
-
-    setChecklist({
-      hasCommercialRegister: true,
-      hasTaxCard: true,
-      hasFederationCert: false,
-      hasEInvoiceModel: true,
-      hasAdvancePaymentCert: false,
-      hasPreviousWorks: true,
-      hasVATCert: true,
-      hasCatalog: false,
-      hasCert14S: false,
-      hasCert4S: false,
-      sampleSubmitted: false,
-      sampleNumber: '',
-      sampleNotes: ''
-    });
-
-    setActiveTechnicalNotes('');
-    setActiveFinancialNotes('');
-    setActiveItems(initItemsForSubmission([]));
-    setIsNewBidModalOpen(true);
-  };
-
-  // Criteria score change handler
-  const handleCriteriaScoreChange = (itemIdx, critIdx, newScore) => {
-    const newItems = [...activeItems];
-    const it = newItems[itemIdx];
-    const crit = it.criteriaScores[critIdx];
-    const val = Math.min(Math.max(parseFloat(newScore) || 0, 0), crit.maxScore);
-    crit.score = val;
-    it.itemScore = it.criteriaScores.reduce((sum, c) => sum + (parseFloat(c.score) || 0), 0);
-    setActiveItems(newItems);
-  };
-
-  // Item field change handler
-  const handleItemFieldChange = (idx, field, value) => {
-    const newItems = [...activeItems];
-    newItems[idx][field] = value;
-    if (field === 'unitPrice' || field === 'quantity') {
-      const q = parseFloat(newItems[idx].quantity || 0);
-      const p = parseFloat(newItems[idx].unitPrice || 0);
-      newItems[idx].totalPrice = q * p;
-    }
-    setActiveItems(newItems);
-  };
-
-  // Calculate overall technical score and status
-  const calculateOverallTechnical = () => {
-    if (isPointSystem) {
-      if (activeItems.length === 0) return { score: 100, status: 'مقبول أساسي' };
-      const avgScore = activeItems.reduce((acc, it) => acc + (parseFloat(it.itemScore) || 0), 0) / activeItems.length;
-      const rounded = Math.round(avgScore * 10) / 10;
-      const isPass = rounded >= minPassingScore;
-      return {
-        score: rounded,
-        status: isPass ? 'مقبول أساسي' : 'مرفوض فنياً لعدم اجتياز نقاط التقييم'
-      };
-    } else {
-      const hasNonCompliant = activeItems.some(it => it.technicalStatus === 'غير مطابق');
-      return {
-        score: hasNonCompliant ? 50 : 100,
-        status: hasNonCompliant ? 'مرفوض فنياً لعدم مطابقة المواصفات' : 'مقبول أساسي'
-      };
-    }
-  };
-
-  // Save Bid (Create or Update)
-  const handleSaveBid = async (e) => {
-    e.preventDefault();
-
-    if (!selectedTenderId) {
-      alert('يرجى اختيار العملية المطروحة أولاً');
-      return;
-    }
-
-    const { score: computedScore, status: computedStatus } = calculateOverallTechnical();
-    const financialSum = activeItems.reduce((sum, it) => sum + (parseFloat(it.quantity || 0) * parseFloat(it.unitPrice || 0)), 0);
-
-    const payload = {
-      tenderId: selectedTenderId,
-      vendorId: activeSubmission ? activeSubmission.VendorId : selectedVendorId,
-      initialInsuranceAmount,
-      guaranteePaymentMethod: paymentMethod,
-      initialInsuranceStatus: 'ساري',
-      receiptNumber,
-      receiptDate,
-      checkNumber,
-      bankName,
-      checkDate,
-      guaranteeLetterNo,
-      guaranteeLetterExpiryDate,
-      ...checklist,
-      technicalStatus: activeSubmission ? activeSubmission.TechnicalStatus || computedStatus : computedStatus,
-      technicalScore: computedScore,
-      envelopeStage: sessionPhase === 'financial' || !isTwoEnvelopes ? 'مكتمل' : 'فني',
-      financialEnvelopeOpened: sessionPhase === 'financial' || !isTwoEnvelopes,
-      technicalNotes: activeTechnicalNotes,
-      financialNotes: activeFinancialNotes,
-      items: activeItems
+  const makeBid = (sub, name) => {
+    let x = {};
+    try { x = JSON.parse(sub?.ExtrasJson || '{}'); } catch { x = {}; }
+    const saved = sub?.items || [];
+    const rows = saved.length
+      ? saved.map((r) => ({ tenderItemId: r.TenderItemId, itemName: r.ItemName, unitType: r.UnitType, quantity: r.Quantity, unitPrice: r.UnitPrice, notes: r.Notes || '', technicalStatus: r.TechnicalStatus }))
+      : tenderItems.map((r) => ({ tenderItemId: r.ItemId, itemName: r.ItemDescription, unitType: r.Unit || 'عدد', quantity: r.EstimatedQuantity || 1, unitPrice: '', notes: '' }));
+    return {
+      sub, name, items: rows,
+      paid: sub?.InitialInsuranceAmount ?? '',
+      method: sub?.GuaranteePaymentMethod || 'نقداً',
+      f: {
+        receiptNumber: sub?.ReceiptNumber || '', receiptDate: day(sub?.ReceiptDate), checkNumber: sub?.CheckNumber || '', bankName: sub?.BankName || '', checkDate: day(sub?.CheckDate),
+        guaranteeLetterNo: sub?.GuaranteeLetterNo || '', guaranteeLetterIssueDate: day(sub?.GuaranteeLetterIssueDate), guaranteeLetterExpiryDate: day(sub?.GuaranteeLetterExpiryDate), deductionNoteDate: day(sub?.DeductionNoteDate),
+      },
+      x: { docs: {}, samples: [], ...x },
     };
-
-    try {
-      if (activeSubmission) {
-        // Update
-        await axios.put(`/api/submissions/${activeSubmission.SubmissionId}`, payload);
-        alert('تم تحديث بيانات تفريغ العطاء بنجاح 💾');
-      } else {
-        // Create new
-        if (!selectedVendorId) {
-          alert('يرجى اختيار صاحب العطاء (الشركة / المورد)');
-          return;
-        }
-        if (selectedVendor?.IsBlacklisted) {
-          alert(`لا يمكن تسجيل العطاء لأن الشركة (${selectedVendor.CompanyName}) مسجلة بسجل الشطب والممنوعين.`);
-          return;
-        }
-        await axios.post('/api/submissions', payload);
-        alert('تم تسجيل واستلام العطاء بنجاح 💾');
-      }
-
-      setActiveSubmission(null);
-      setIsNewBidModalOpen(false);
-      loadTenderDetails(selectedTenderId);
-    } catch (err) {
-      alert('خطأ أثناء حفظ العطاء: ' + (err.response?.data?.error || err.message));
-    }
   };
 
-  // Financial total of all items in current active form
-  const activeFinancialTotal = activeItems.reduce((sum, it) => sum + (parseFloat(it.quantity || 0) * parseFloat(it.unitPrice || 0)), 0);
+  const select = (b) => { setBid(b); setOpened(false); };
+  const setF = (k, v) => setBid((b) => ({ ...b, f: { ...b.f, [k]: v } }));
+  const setX = (k, v) => setBid((b) => ({ ...b, x: { ...b.x, [k]: v } }));
+  const setDoc = (k, patch) => setBid((b) => ({ ...b, x: { ...b.x, docs: { ...b.x.docs, [k]: { ...b.x.docs[k], ...patch } } } }));
+  const setRow = (list, i, k, v) => list.map((r, j) => (j === i ? { ...r, [k]: v } : r));
+  const F2 = (label, key, type = 'text') => <F label={label} type={type} value={bid.f[key]} onChange={(e) => setF(key, e.target.value)} />;
+  const X = (label, key, type = 'text') => <F label={label} type={type} value={bid.x[key] || ''} onChange={(e) => setX(key, e.target.value)} />;
 
-  // Filter submissions by session phase if two envelopes
-  const displayedSubmissions = submissions.filter(sub => {
-    if (!isTwoEnvelopes) return true;
-    if (sessionPhase === 'financial') {
-      // In financial session, show all but highlight technically accepted
-      return true;
-    }
-    return true;
-  });
+  const balance = bid ? accounts[bid.name] || 0 : 0;
+  // الخصم المحفوظ قبل كده على نفس العطاء يتحسب من المتاح
+  const available = balance + (bid?.sub?.GuaranteePaymentMethod === METHODS[3] ? Number(bid.sub.InitialInsuranceAmount) : 0);
+  const diff = Number(bid?.paid || 0) - required;
+  const party = bid && parties.find((p) => p.CompanyName === bid.name);
+
+  const save = async () => {
+    if (bid.method === METHODS[3] && Number(bid.paid || 0) > available) return showError('لا يمكن إتمام الخصم: المبلغ المطلوب خصمه أكبر من رصيد حساب المورد.', 'رصيد غير كافٍ');
+    try {
+      const { data: link } = await axios.post('/api/party-link', { companyName: bid.name, vendorType: party?.type });
+      const d = bid.x.docs;
+      const payload = {
+        tenderId: selectedTenderId, vendorId: link.VendorId,
+        initialInsuranceAmount: Number(bid.paid || 0), guaranteePaymentMethod: bid.method, ...bid.f,
+        ...Object.fromEntries(DOCS.map(([k]) => [k, !!d[k]?.on])),
+        hasCommercialRegister: !!bid.x.crNo, commercialRegisterNo: bid.x.crNo, commercialRegisterValidUntil: bid.x.crUntil,
+        hasTaxCard: !!bid.x.taxNo, taxCardNo: bid.x.taxNo, taxCardValidUntil: bid.x.taxUntil,
+        hasFederationCert: isContract && !!party?.branch, federationGrade: party?.grade,
+        sampleSubmitted: !!bid.x.hasSample,
+        technicalStatus: bid.sub?.TechnicalStatus || 'مقبول أساسي', technicalScore: bid.sub?.TechnicalScore ?? 100,
+        envelopeStage: 'مكتمل', financialEnvelopeOpened: !isTwoEnvelopes || bid.items.some((r) => Number(r.unitPrice) > 0),
+        items: bid.items, extras: bid.x,
+      };
+      if (bid.sub) await axios.put(`/api/submissions/${bid.sub.SubmissionId}`, payload);
+      else await axios.post('/api/submissions', payload);
+      await axios.put(`/api/tenders/${selectedTenderId}/opening-date`, { envelopeOpeningDate: openingDate });
+      await loadAccounts(); setNewName(''); await loadTender(selectedTenderId);
+      showSuccess('تم حفظ بيانات العطاء بنجاح.');
+    } catch (e) { showError(e, 'تعذر حفظ العطاء'); }
+  };
+
+  const cards = [...submissions.map((s) => ({ key: s.SubmissionId, name: s.CompanyName, sub: s })), ...(newName ? [{ key: 'new', name: newName }] : [])];
+
+  const technical = bid && (
+    <section className={box}>
+      <h3 className="font-extrabold text-sm">المظروف الفني</h3>
+      {isContract && (
+        <div className="grid grid-cols-3 gap-2">
+          <F label="مقيد بالاتحاد المصري للتشييد والبناء" readOnly value={party?.branch ? 'نعم' : 'لا'} />
+          <F label="الشعبة" readOnly value={party?.branch || '—'} />
+          <F label="الفئة" readOnly value={party?.branch ? party?.grade : '—'} />
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-2">{X('رقم السجل التجاري', 'crNo')}{X('تاريخ الإصدار', 'crIssue', 'date')}{X('ساري حتى', 'crUntil', 'date')}</div>
+      <div className="grid grid-cols-2 gap-2">{X('رقم البطاقة الضريبية', 'taxNo')}{X('سارية حتى', 'taxUntil', 'date')}</div>
+      <div className="grid grid-cols-1 gap-y-1.5">
+        {DOCS.map(([k, label]) => {
+          const d = bid.x.docs[k] || {};
+          const btn = (active) => `inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-bold ${active ? 'bg-sky-100 border-sky-400 text-sky-700' : 'text-slate-500 hover:bg-slate-50'}`;
+          return (
+            <div key={k} className="flex items-center gap-4 py-1.5 border-b border-slate-100">
+              <label className="flex items-center gap-2 flex-1 min-w-0 font-bold text-slate-700"><input type="checkbox" checked={!!d.on} onChange={(ev) => setDoc(k, { on: ev.target.checked })} />{label}</label>
+              <button type="button" onClick={() => setPopup({ key: k, type: 'note', label })} className={btn(d.note) + ' w-20 justify-center'}><StickyNote className="w-3 h-3" />ملاحظة</button>
+              <button type="button" onClick={() => setPopup({ key: k, type: 'file', label })} className={btn(d.file) + ' w-20 justify-center'}><Paperclip className="w-3 h-3" />ملف</button>
+            </div>
+          );
+        })}
+      </div>
+      {!isContract && (
+        <>
+          <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={!!bid.x.hasSample}
+            onChange={(e) => setBid({ ...bid, x: { ...bid.x, hasSample: e.target.checked, samples: bid.x.samples.length ? bid.x.samples : [{}] } })} />عينة</label>
+          {bid.x.hasSample && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse">
+                <thead><tr>{['المورد', 'العملية', 'البند', 'رقم العينة', 'تاريخ الاستلام', 'ملاحظات'].map((h) => <th key={h} className={td}>{h}</th>)}</tr></thead>
+                <tbody>{bid.x.samples.map((r, i) => (
+                  <tr key={i}>
+                    <td className={td}>{bid.name}</td><td className={td}>{opName(selectedTender)}</td>
+                    {[['item', 'text'], ['no', 'text'], ['date', 'date'], ['notes', 'text']].map(([k, type]) => (
+                      <td key={k} className={td}><input type={type} className={inp} value={r[k] || ''} onChange={(e) => setX('samples', setRow(bid.x.samples, i, k, e.target.value))} /></td>
+                    ))}
+                  </tr>
+                ))}</tbody>
+              </table>
+              <button type="button" onClick={() => setX('samples', [...bid.x.samples, {}])} className="text-sky-700 font-bold mt-1">+ عينة</button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+
+  const financial = bid && (
+    <section className={box}>
+      <h3 className="font-extrabold text-sm">المظروف المالي</h3>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] border-collapse">
+          <thead><tr>{['اسم البند', 'الوحدة', 'سعر الوحدة', 'الكمية', 'الإجمالي', 'ملاحظات'].map((h) => <th key={h} className={td}>{h}</th>)}</tr></thead>
+          <tbody>{bid.items.map((r, i) => {
+            const cell = (k, type) => <input type={type} className={inp} value={r[k] ?? ''} onChange={(e) => setBid({ ...bid, items: setRow(bid.items, i, k, e.target.value) })} />;
+            return (
+              <tr key={i}>
+                <td className={td}>{cell('itemName', 'text')}</td>
+                <td className={td}><select className={inp} value={r.unitType} onChange={(e) => setBid({ ...bid, items: setRow(bid.items, i, 'unitType', e.target.value) })}>
+                  {[...new Set([r.unitType, ...UNITS])].map((u) => <option key={u}>{u}</option>)}</select></td>
+                <td className={td}>{cell('unitPrice', 'number')}</td><td className={td}>{cell('quantity', 'number')}</td>
+                <td className={td + ' font-bold'}>{num(r.quantity * r.unitPrice)}</td><td className={td}>{cell('notes', 'text')}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+      <div className="flex justify-between font-bold">
+        <button type="button" onClick={() => setBid({ ...bid, items: [...bid.items, { itemName: '', unitType: 'عدد', quantity: 1, unitPrice: '', notes: '' }] })} className="text-sky-700">+ بند</button>
+        <span>إجمالي العطاء: {num(bid.items.reduce((s, r) => s + r.quantity * r.unitPrice, 0))} ج.م</span>
+      </div>
+    </section>
+  );
 
   return (
-    <div className="space-y-6" dir="rtl">
-      
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-            <FolderOpen className="w-6 h-6 text-sky-600" />
-            <span>ثانياً: شاشة فض المظاريف وتفريغ العطاءات</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            إدارة جلسات فتح المظاريف، الفحص الفني للبنود التلقائية، وفض المظاريف المالية طبقاً لأحكام القانون 182 ولائحة الشركة.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowMinutesModal(true)}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow"
-          >
-            <Printer className="w-4 h-4 text-sky-400" />
-            <span>عرض وطباعة محضر فتح المظاريف</span>
-          </button>
-
-          <button
-            onClick={handleStartNewBid}
-            className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-sky-600/20"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ تسجيل مظروف عطاء جديد</span>
-          </button>
-        </div>
+    <div className="space-y-5 text-xs" dir="rtl">
+      <div className="flex justify-between items-center border-b pb-3">
+        <h2 className="text-xl font-bold text-slate-800">فض المظاريف</h2>
+        {selectedTender && <button onClick={() => setShowMinutesModal(true)} className="bg-slate-800 text-white font-bold rounded-xl px-4 py-2">محضر فتح المظاريف</button>}
       </div>
 
-      {/* Tender Selection & Meta Bar */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        {/* Row 1: Dropdown selector */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 flex-1">
-            <span className="p-2.5 rounded-xl bg-sky-100 text-sky-700 shrink-0">
-              <Search className="w-4 h-4" />
-            </span>
-            <div className="flex-1">
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                استعلام واختيار العملية المطروحة:
-              </label>
-              <select
-                value={selectedTenderId}
-                onChange={(e) => setSelectedTenderId(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-800 bg-slate-50 hover:bg-white focus:bg-white focus:ring-2 focus:ring-sky-500 outline-none transition-all cursor-pointer shadow-sm"
-              >
-                {tenders.map((t) => (
-                  <option key={t.TenderId} value={t.TenderId}>
-                    [{t.TenderNumber}] {t.OperationName || t.TenderName} — ({t.TenderMethod})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
+      <div className={box + ' overflow-x-auto'}>
+        <h3 className="font-extrabold text-sm">العمليات المحولة من الطرح</h3>
+        <table className="w-full border-collapse text-right">
+          <thead className="bg-slate-100"><tr>{['رقم العملية', 'اسم العملية', 'الجهة الطالبة', 'نوع الطرح', 'تاريخ التحويل'].map((h) => <th key={h} className={td}>{h}</th>)}</tr></thead>
+          <tbody>{tenders.map((t) => (
+            <tr key={t.TenderId}>
+              <td className={td}>{t.TenderNumber}</td><td className={td}>{opName(t)}</td><td className={td}>{t.RequestingDepartment || '—'}</td>
+              <td className={td}>{two(t) ? 'مظروفين' : 'مظروف واحد'}</td><td className={td}>{day(t.TransferredAt || t.CreatedAt) || '—'}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
 
-        {/* Row 2: Structured Parameter Cards */}
+      <div className={box}>
+        <select className={inp + ' font-bold'} value={selectedTenderId} onChange={(e) => pickTender(e.target.value)}>
+          <option value="">اختر العملية</option>
+          {tenders.map((t) => <option key={t.TenderId} value={t.TenderId}>{t.TenderNumber} — {opName(t)}</option>)}
+        </select>
         {selectedTender && (
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100 text-xs">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-500 font-semibold">نظام الطرح:</span>
-              <span className={`px-2.5 py-0.5 rounded-lg font-bold text-[11px] ${
-                isTwoEnvelopes ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
-              }`}>
-                {isTwoEnvelopes ? 'مظروفين (فني + مالي)' : 'مظروف واحد'}
-              </span>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-500 font-semibold">أسلوب التقييم:</span>
-              <span className={`px-2.5 py-0.5 rounded-lg font-bold text-[11px] ${
-                isPointSystem ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
-              }`}>
-                {isPointSystem ? `نقاط (حد أدنى ${minPassingScore}%)` : 'مطابق أو غير مطابق'}
-              </span>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-500 font-semibold">التأمين المطلوب:</span>
-              <span className="font-mono font-bold text-emerald-800 text-xs">
-                {selectedTender.InitialGuaranteeAmount?.toLocaleString()} ج.م
-              </span>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-500 font-semibold">بنود الكراسة:</span>
-              <span className="font-mono font-bold text-sky-800 text-xs">
-                {tenderItems.length} بنود
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Two-Envelope Session Toggle */}
-        {isTwoEnvelopes && (
-          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-            <span className="text-xs font-bold text-slate-600 ml-2">مرحلة جلسة الفض:</span>
-            <button
-              type="button"
-              onClick={() => setSessionPhase('technical')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-                sessionPhase === 'technical'
-                  ? 'bg-sky-600 text-white shadow-md shadow-sky-600/20 ring-2 ring-sky-300'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              <FolderOpen className="w-4 h-4" />
-              <span>1. جلسة فتح المظاريف الفنية (التأمين والأوراق والمواصفات)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSessionPhase('financial')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-                sessionPhase === 'financial'
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20 ring-2 ring-emerald-300'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              <Unlock className="w-4 h-4" />
-              <span>2. جلسة فتح المظاريف المالية (للمقبولين فنياً فقط)</span>
-            </button>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            {[['رقم العملية', selectedTender.TenderNumber], ['اسم العملية', opName(selectedTender)], ['الجهة الطالبة', selectedTender.RequestingDepartment], ['نوع الطرح', isTwoEnvelopes ? 'مظروفين' : 'مظروف واحد'], ['تاريخ التحويل', day(selectedTender.TransferredAt || selectedTender.CreatedAt)], ['التأمين الابتدائي المطلوب', num(required)], ['بنود الكراسة', tenderItems.length]].map(([l, v]) => <F key={l} label={l} readOnly value={v || '—'} />)}
+            <F label="تاريخ جلسة فض المظاريف" type="date" value={openingDate} onChange={(e) => saveDate(e.target.value)} />
+            <div className="col-span-full"><b>ملاحظات شاشة الطرح: </b>{selectedTender.TechnicalCriteriaNotes || selectedTender.AdDetails || '—'}</div>
           </div>
         )}
       </div>
 
-      {/* Envelopes Cards Grid (المظاريف المقدمة على العملية) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b pb-3">
-          <div className="flex items-center gap-2 font-bold text-slate-800 text-sm">
-            <Layers className="w-5 h-5 text-sky-600" />
-            <span>المظاريف والعطاءات المقدمة على العملية ({submissions.length} عطاء)</span>
+      {selectedTender && (
+        <div className={box}>
+          <div className="flex flex-wrap justify-between gap-2 items-center">
+            <b className="text-sm">عدد المظاريف والعطاءات المقدمة: {cards.length}</b>
+            <select className={inp + ' !w-72'} value={newName} onChange={(e) => { setNewName(e.target.value); if (e.target.value) select(makeBid(null, e.target.value)); else setBid(null); }}>
+              <option value="">+ إضافة عطاء (اختر الشركة / المورد)</option>
+              {parties.filter((p) => (isContract ? p.type === 'مقاول' : p.type === 'مورد') && !submissions.some((s) => s.CompanyName === p.CompanyName)).map((p) => (
+                <option key={p.type + (p.VendorId || p.ContractorId)} value={p.CompanyName} disabled={p.Status === 'RED'}>{p.CompanyName}{p.Status === 'RED' ? ' (مشطوب)' : ''}</option>
+              ))}
+            </select>
           </div>
-          <span className="text-xs text-slate-500">
-            اضغط على أي مظروف للدخول في تفاصيل الفض والتفريغ واحد واحد 👇
-          </span>
-        </div>
-
-        {submissions.length === 0 ? (
-          <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 space-y-3">
-            <FolderOpen className="w-12 h-12 mx-auto text-slate-300 stroke-1" />
-            <p className="text-sm font-semibold">لم يتم تسجيل أو فض أي عطاءات لهذه العملية حتى الآن.</p>
-            <button
-              onClick={handleStartNewBid}
-              className="px-4 py-2 bg-sky-600 text-white text-xs font-bold rounded-xl shadow hover:bg-sky-700"
-            >
-              + اضغط هنا لتسجيل أول عطاء
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {displayedSubmissions.map((sub, idx) => {
-              const isAccepted = sub.TechnicalStatus?.startsWith('مقبول');
-              const isRejected = sub.TechnicalStatus?.includes('مرفوض');
-              const isFinancialOpen = sub.FinancialEnvelopeOpened;
-
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {cards.map((c, i) => {
+              const on = bid && bid.name === c.name;
               return (
-                <div
-                  key={sub.SubmissionId}
-                  onClick={() => handleOpenSubmission(sub)}
-                  className={`rounded-2xl border-2 p-4 cursor-pointer transition-all hover:shadow-lg relative overflow-hidden ${
-                    activeSubmission?.SubmissionId === sub.SubmissionId
-                      ? 'border-sky-500 bg-sky-50/50 ring-4 ring-sky-100 shadow-md'
-                      : isRejected
-                      ? 'border-rose-200 bg-rose-50/30 hover:border-rose-300'
-                      : isAccepted
-                      ? 'border-emerald-200 bg-emerald-50/20 hover:border-emerald-300'
-                      : 'border-slate-200 bg-white hover:border-sky-300'
-                  }`}
-                >
-                  {/* Top Bar inside Card */}
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 flex items-center gap-1">
-                      <span>عطاء:</span>
-                      <span dir="ltr" className="font-mono font-extrabold">{sub.BidFractionSerial || `${idx + 1}/${submissions.length}`}</span>
-                    </span>
-
-                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                      sub.IsBlacklisted
-                        ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                        : sub.IsRegistered
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}>
-                      {sub.IsBlacklisted ? '⛔ مشطوبة' : sub.IsRegistered ? '🟢 مسجلة' : '🟡 سابقة أعمال'}
-                    </span>
-                  </div>
-
-                  <h4 className="font-bold text-sm text-slate-800 line-clamp-1 mb-2">
-                    {sub.CompanyName}
-                  </h4>
-
-                  {/* Badges / Status Rows */}
-                  <div className="space-y-1.5 text-xs text-slate-600 border-t pt-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">التأمين الابتدائي:</span>
-                      <span className="font-semibold font-mono text-slate-700">
-                        {sub.InitialInsuranceAmount?.toLocaleString()} ج.م ({sub.GuaranteePaymentMethod})
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">الحالة الفنية:</span>
-                      <span className={`font-bold ${
-                        isAccepted ? 'text-emerald-700' : isRejected ? 'text-rose-700' : 'text-slate-700'
-                      }`}>
-                        {sub.TechnicalStatus || 'تحت التقييم'} {sub.TechnicalScore ? `(${sub.TechnicalScore}%)` : ''}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">المظروف المالي:</span>
-                      {isTwoEnvelopes && !isFinancialOpen ? (
-                        <span className="text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200 flex items-center gap-1">
-                          <Lock className="w-3 h-3" />مغلق ومحروز
-                        </span>
-                      ) : (
-                        <span className="font-mono font-bold text-emerald-800">
-                          {sub.FinancialTotalAmount?.toLocaleString()} ج.م
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Bottom Action Hint */}
-                  <div className="mt-3 pt-2.5 border-t flex items-center justify-between text-xs font-bold">
-                    <span className="text-sky-600 hover:text-sky-800 flex items-center gap-1">
-                      فتح فحص وتفريغ العطاء ←
-                    </span>
-                    {activeSubmission?.SubmissionId === sub.SubmissionId && (
-                      <span className="text-[11px] bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full font-extrabold">
-                        قيد التعديل الآن ✍️
-                      </span>
-                    )}
-                  </div>
+                <div key={c.key} onClick={() => !on && select(makeBid(c.sub, c.name))} className={`cursor-pointer border-2 rounded-2xl p-4 flex items-center gap-4 ${on ? 'border-blue-900 shadow-lg shadow-blue-900/30 bg-blue-50/40' : 'border-slate-300'}`}>
+                  <div className="text-center font-extrabold text-lg"><div className="border-b-2 border-slate-700 px-2">{i + 1}</div><div>{cards.length}</div></div>
+                  <div className="flex-1 font-bold text-sm">{c.name}</div>
+                  <button type="button" onClick={(e) => { e.stopPropagation(); if (!on) setBid(makeBid(c.sub, c.name)); setOpened(true); }} className="bg-slate-800 text-white rounded-lg px-3 py-1.5 font-bold">فض المظروف</button>
                 </div>
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Envelope Inspection & Details Workspace (عند اختيار أي مظروف) */}
-      {(activeSubmission || isNewBidModalOpen) && (
-        <form onSubmit={handleSaveBid} className="bg-white rounded-2xl border-2 border-sky-400 p-6 shadow-xl space-y-6">
-          
-          <div className="flex items-center justify-between border-b pb-4 bg-sky-50/60 -mx-6 -mt-6 p-6 rounded-t-2xl">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1 bg-sky-600 text-white rounded-xl text-xs font-extrabold">
-                  {activeSubmission ? `تفريغ العطاء: ${activeSubmission.BidFractionSerial}` : 'تسجيل عطاء جديد'}
-                </span>
-                <h3 className="font-extrabold text-slate-800 text-base">
-                  {activeSubmission ? activeSubmission.CompanyName : 'إدخال بيانات المظروف والعطاء'}
-                </h3>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                البنود مدرجة تلقائياً من كراسة شروط العملية. يمكنك فحص مطابقة كل بند، إدخال درجات التقييم، وتفريغ الأسعار.
-              </p>
+      {bid && opened && (
+        <div className="space-y-4">
+          <div className={box}>
+            <b className="text-sm">صاحب العطاء: {bid.name}</b>
+            <div className="grid grid-cols-3 gap-2">
+              <F label="التأمين المطلوب" readOnly value={required} />
+              <F label="المبلغ المدفوع" type="number" value={bid.paid} onChange={(e) => setBid({ ...bid, paid: e.target.value })} />
+              <label className="block font-bold text-slate-600">الفرق (ناقص / زيادة)
+                <input readOnly dir="ltr" className={`${inp} font-bold ${diff < 0 ? '!text-rose-600' : '!text-emerald-600'}`} value={diff > 0 ? `+${diff}` : diff} />
+              </label>
             </div>
-
-            <button
-              type="button"
-              onClick={() => { setActiveSubmission(null); setIsNewBidModalOpen(false); }}
-              className="p-2 hover:bg-slate-200 text-slate-500 rounded-xl"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Section 1: Vendor Selection & Initial Guarantee */}
-          <div className="space-y-4">
-            <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2 border-b pb-2">
-              <Building2 className="w-4 h-4 text-sky-600" />
-              <span>1. بيانات صاحب العطاء والتأمين الابتدائي</span>
-            </h4>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {!activeSubmission ? (
-                <div className="lg:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">اسم صاحب العطاء (المورد / المقاول) *</label>
-                  <select
-                    required
-                    value={selectedVendorId}
-                    onChange={(e) => setSelectedVendorId(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-xl text-xs font-semibold focus:ring-2 focus:ring-sky-500 outline-none"
-                  >
-                    <option value="">-- اختر الشركة المتقدمة بالعطاء --</option>
-                    {vendors.map((v) => (
-                      <option key={v.VendorId} value={v.VendorId}>
-                        {v.CompanyName} (بطاقة: {v.TaxCardNo}) {v.IsBlacklisted ? '⛔ [مشطوبة]' : v.IsRegistered ? '🟢 [مسجلة]' : '🟡 [سابقة أعمال]'}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div className="lg:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">اسم صاحب العطاء</label>
-                  <div className="p-2.5 bg-slate-50 border rounded-xl text-xs font-bold text-slate-800">
-                    {activeSubmission.CompanyName} (بطاقة ضريبية: {activeSubmission.TaxCardNo})
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">قيمة التأمين الابتدائي (ج.م)</label>
-                <input
-                  type="number"
-                  required
-                  value={initialInsuranceAmount}
-                  onChange={(e) => setInitialInsuranceAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 border rounded-xl text-xs font-mono font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">طريقة سداد التأمين</label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-xl text-xs font-bold"
-                >
-                  <option value="نقداً">نقداً بموجب إيصال خزينة</option>
-                  <option value="خطاب ضمان">خطاب ضمان بنكي غير مشروط</option>
-                  <option value="شيك">شيك مقبول الدفع</option>
-                  <option value="خصم من مستحقاته">خصم من مستحقات سارية</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Payment Details Sub-row */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border text-xs">
-              {paymentMethod === 'نقداً' && (
-                <>
-                  <div>
-                    <label className="block text-slate-600 mb-1">رقم إيصال السداد</label>
-                    <input
-                      type="text"
-                      value={receiptNumber}
-                      onChange={(e) => setReceiptNumber(e.target.value)}
-                      placeholder="مثال: REC-4921"
-                      className="w-full px-3 py-1.5 border rounded-lg font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">تاريخ الإيصال</label>
-                    <input
-                      type="date"
-                      value={receiptDate}
-                      onChange={(e) => setReceiptDate(e.target.value)}
-                      className="w-full px-3 py-1.5 border rounded-lg"
-                    />
-                  </div>
-                </>
-              )}
-
-              {paymentMethod === 'خطاب ضمان' && (
-                <>
-                  <div>
-                    <label className="block text-slate-600 mb-1">رقم خطاب الضمان</label>
-                    <input
-                      type="text"
-                      value={guaranteeLetterNo}
-                      onChange={(e) => setGuaranteeLetterNo(e.target.value)}
-                      placeholder="مثال: LG-88219"
-                      className="w-full px-3 py-1.5 border rounded-lg font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">البنك المصدر</label>
-                    <input
-                      type="text"
-                      value={bankName}
-                      onChange={(e) => setBankName(e.target.value)}
-                      placeholder="مثال: البنك الأهلي المصري"
-                      className="w-full px-3 py-1.5 border rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">تاريخ انتهاء السريان</label>
-                    <input
-                      type="date"
-                      value={guaranteeLetterExpiryDate}
-                      onChange={(e) => setGuaranteeLetterExpiryDate(e.target.value)}
-                      className="w-full px-3 py-1.5 border rounded-lg"
-                    />
-                  </div>
-                </>
-              )}
-
-              {paymentMethod === 'شيك' && (
-                <>
-                  <div>
-                    <label className="block text-slate-600 mb-1">رقم الشيك المقبول الدفع</label>
-                    <input
-                      type="text"
-                      value={checkNumber}
-                      onChange={(e) => setCheckNumber(e.target.value)}
-                      className="w-full px-3 py-1.5 border rounded-lg font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">البنك المسحوب عليه</label>
-                    <input
-                      type="text"
-                      value={bankName}
-                      onChange={(e) => setBankName(e.target.value)}
-                      className="w-full px-3 py-1.5 border rounded-lg"
-                    />
-                  </div>
-                </>
-              )}
+            <label className="block font-bold text-slate-600">طريقة سداد التأمين
+              <select className={inp} value={bid.method} onChange={(e) => setBid({ ...bid, method: e.target.value })}>{METHODS.map((m) => <option key={m}>{m}</option>)}</select>
+            </label>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              {bid.method === METHODS[0] && <>{F2('رقم الإيصال', 'receiptNumber')}{F2('تاريخ الإيصال', 'receiptDate', 'date')}</>}
+              {bid.method === METHODS[1] && <>{F2('رقم الشيك', 'checkNumber')}{F2('البنك', 'bankName')}<F label="تاريخ إصدار الشيك" type="date" value={bid.x.checkIssueDate || ''} onChange={(e) => setX('checkIssueDate', e.target.value)} />{F2('تاريخ الاستحقاق', 'checkDate', 'date')}</>}
+              {bid.method === METHODS[2] && <>{F2('رقم الخطاب', 'guaranteeLetterNo')}{F2('البنك المصدر', 'bankName')}{F2('تاريخ إصدار الخطاب', 'guaranteeLetterIssueDate', 'date')}{F2('تاريخ انتهاء السريان', 'guaranteeLetterExpiryDate', 'date')}</>}
+              {bid.method === METHODS[3] && <>
+                <F label="حسابه في الشركة" readOnly value={balance} />
+                <F label="المبلغ المخصوم" type="number" value={bid.paid} onChange={(e) => setBid({ ...bid, paid: e.target.value })}
+                  onBlur={() => { if (Number(bid.paid) > available) { showError('لا يمكن إتمام الخصم: المبلغ المطلوب خصمه أكبر من رصيد حساب المورد.', 'رصيد غير كافٍ'); setBid({ ...bid, paid: '' }); } }} />
+                {F2('تاريخ المذكرة', 'deductionNoteDate', 'date')}
+              </>}
             </div>
           </div>
-
-          {/* Section 2: Technical Legal Documents Checklist */}
-          <div className="space-y-3 border-t pt-4">
-            <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-              <FileCheck2 className="w-4 h-4 text-sky-600" />
-              <span>2. استيفاء مستندات المظروف الفني والأوراق القانونية</span>
-            </h4>
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl text-xs border">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checklist.hasCommercialRegister}
-                  onChange={(e) => setChecklist({ ...checklist, hasCommercialRegister: e.target.checked })}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span>السجل التجاري ساري</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checklist.hasTaxCard}
-                  onChange={(e) => setChecklist({ ...checklist, hasTaxCard: e.target.checked })}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span>البطاقة الضريبية سارية</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checklist.hasFederationCert}
-                  onChange={(e) => setChecklist({ ...checklist, hasFederationCert: e.target.checked })}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span>شهادة الاتحاد المصري للبناء</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checklist.hasEInvoiceModel}
-                  onChange={(e) => setChecklist({ ...checklist, hasEInvoiceModel: e.target.checked })}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span>منظومة الفاتورة الإلكترونية</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checklist.hasVATCert}
-                  onChange={(e) => setChecklist({ ...checklist, hasVATCert: e.target.checked })}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span>شهادة ضريبة القيمة المضافة</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checklist.hasPreviousWorks}
-                  onChange={(e) => setChecklist({ ...checklist, hasPreviousWorks: e.target.checked })}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span>سابقة أعمال معتمدة</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checklist.sampleSubmitted}
-                  onChange={(e) => setChecklist({ ...checklist, sampleSubmitted: e.target.checked })}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span>تم تقديم عينة معتمدة</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checklist.hasCatalog}
-                  onChange={(e) => setChecklist({ ...checklist, hasCatalog: e.target.checked })}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span>كتالوجات المواصفات الفنية</span>
-              </label>
-            </div>
+          <div className={isTwoEnvelopes ? 'grid xl:grid-cols-2 gap-4 items-start' : 'max-w-4xl mx-auto space-y-4'}>
+            {isTwoEnvelopes ? <>{technical}{financial}</> : <section className={box}>{technical}{financial}</section>}
           </div>
+          <button onClick={save} className="bg-sky-600 text-white font-bold rounded-xl px-8 py-2.5">حفظ</button>
+        </div>
+      )}
 
-          {/* Section 3: Automatic Items Breakdown & Evaluation */}
-          <div className="space-y-4 border-t pt-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
-              <div>
-                <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-sky-600" />
-                  <span>3. تفريغ بنود العملية المطروحة (تلقائياً من كراسة الشروط)</span>
-                </h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {isPointSystem 
-                    ? 'يتم تقييم كل بند وفقاً لمعايير النقاط المحددة في الطرح، وتُجمع الدرجات آلياً.'
-                    : 'يتم تحديد مطابقة كل بند للمواصفات الفنية (مطابق / غير مطابق).'}
-                </p>
-              </div>
-
-              {isTwoEnvelopes && sessionPhase === 'technical' && (
-                <div className="text-xs font-bold px-3 py-1 rounded-xl bg-purple-50 text-purple-800 border border-purple-200 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>جلسة فنية: الأسعار المالية تظل مغلقة حتى انتهاء البت الفني</span>
-                </div>
-              )}
-            </div>
-
-            {/* Table of Items */}
-            <div className="overflow-x-auto border rounded-2xl shadow-sm">
-              <table className="w-full text-right text-xs">
-                <thead className="bg-slate-100 text-slate-700 font-bold border-b">
-                  <tr>
-                    <th className="p-3 w-12 text-center">#</th>
-                    <th className="p-3">اسم البند والمواصفات الفنية</th>
-                    <th className="p-3 w-20">الوحدة</th>
-                    <th className="p-3 w-24">الكمية</th>
-                    
-                    {/* Column for Technical Evaluation (Points or Pass/Fail) */}
-                    <th className="p-3 min-w-[200px]">
-                      {isPointSystem ? 'نقاط التقييم الفني للبند' : 'المطابقة الفنية للبند'}
-                    </th>
-
-                    {/* Column for Financial Pricing (if single envelope or financial session) */}
-                    {(!isTwoEnvelopes || sessionPhase === 'financial') && (
-                      <>
-                        <th className="p-3 w-32">سعر الوحدة (ج.م)</th>
-                        <th className="p-3 w-32">إجمالي البند</th>
-                      </>
-                    )}
+      {submissions.length > 0 && (() => {
+        const names = [...new Set(submissions.flatMap((s) => s.items.map((r) => r.ItemName)))];
+        return (
+          <>
+          <div className={box + ' overflow-x-auto'}>
+            <table className="w-full border-collapse">
+              <tbody>
+                <tr>{['رقم العملية', 'اسم العملية', 'عدد العطاءات', 'عدد البنود'].map((h) => <th key={h} className={td}>{h}</th>)}</tr>
+                <tr>{[selectedTender.TenderNumber, opName(selectedTender), submissions.length, names.length].map((v, i) => <td key={i} className={td + ' text-center'}>{v}</td>)}</tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="h-3 bg-slate-300 rounded-full my-8" />
+          <div className={box + ' overflow-x-auto'}>
+            <div className="text-center"><h3 className="font-extrabold text-base">{opName(selectedTender)}</h3><p>تاريخ فض المظاريف: {openingDate}</p></div>
+            <table className="w-full border-collapse text-center">
+              <thead className="bg-slate-100">
+                <tr>
+                  {['البنود', 'الوحدة', 'الكمية'].map((h) => <th key={h} rowSpan={2} className={td}>{h}</th>)}
+                  {submissions.map((s, i) => <th key={s.SubmissionId} colSpan={3} className={td}>عطاء {i + 1}: {s.CompanyName}</th>)}
+                </tr>
+                <tr>{submissions.map((s) => ['سعر الوحدة', 'الإجمالي', 'ملاحظات'].map((h) => <th key={s.SubmissionId + h} className={td}>{h}</th>))}</tr>
+              </thead>
+              <tbody>{names.map((n) => {
+                const first = submissions.flatMap((s) => s.items).find((r) => r.ItemName === n);
+                return (
+                  <tr key={n}>
+                    <td className={td}>{n}</td><td className={td}>{first.UnitType}</td><td className={td}>{num(first.Quantity)}</td>
+                    {submissions.map((s) => {
+                      const r = s.items.find((x) => x.ItemName === n);
+                      return <React.Fragment key={s.SubmissionId}><td className={td}>{r ? num(r.UnitPrice) : '—'}</td><td className={td}>{r ? num(r.TotalPrice) : '—'}</td><td className={td}>{r?.Notes || ''}</td></React.Fragment>;
+                    })}
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {activeItems.map((item, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="p-3 text-center font-bold font-mono text-slate-500">
-                        {item.itemNumber}
-                      </td>
-
-                      <td className="p-3">
-                        <div className="font-bold text-slate-800 text-sm">{item.itemName}</div>
-                        {item.specs && (
-                          <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
-                            المواصفة: {item.specs}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="p-3 font-semibold text-slate-600">{item.unitType}</td>
-
-                      <td className="p-3 font-bold font-mono text-slate-800">{item.quantity}</td>
-
-                      {/* Technical Evaluation Cell */}
-                      <td className="p-3">
-                        {isPointSystem ? (
-                          <div className="space-y-2 bg-slate-50 p-2.5 rounded-xl border">
-                            <div className="flex items-center justify-between font-bold text-[11px] text-sky-800">
-                              <span>مجموع درجات البند:</span>
-                              <span className="font-mono text-xs">{item.itemScore} / 100</span>
-                            </div>
-
-                            {item.criteriaScores.map((c, cIdx) => (
-                              <div key={cIdx} className="flex items-center justify-between gap-2 text-[10px]">
-                                <span className="text-slate-600 truncate max-w-[140px]" title={c.name}>{c.name}:</span>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max={c.maxScore}
-                                    step="0.5"
-                                    value={c.score}
-                                    onChange={(e) => handleCriteriaScoreChange(idx, cIdx, e.target.value)}
-                                    className="w-14 px-1.5 py-0.5 border rounded text-center font-mono font-bold bg-white focus:ring-1 focus:ring-sky-500"
-                                  />
-                                  <span className="text-slate-400 font-mono">/{c.maxScore}</span>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="space-y-1.5">
-                            <select
-                              value={item.technicalStatus}
-                              onChange={(e) => handleItemFieldChange(idx, 'technicalStatus', e.target.value)}
-                              className={`w-full px-2.5 py-1.5 border rounded-lg font-bold text-xs outline-none ${
-                                item.technicalStatus === 'مطابق'
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                  : 'bg-rose-50 text-rose-800 border-rose-300'
-                              }`}
-                            >
-                              <option value="مطابق">✓ مطابق للمواصفات الفنية</option>
-                              <option value="غير مطابق">✗ غير مطابق للمواصفات الفنية</option>
-                              <option value="مطابق مع تحفظات">⚠️ مطابق مع تحفظات فنية</option>
-                            </select>
-
-                            <input
-                              type="text"
-                              value={item.notes || ''}
-                              onChange={(e) => handleItemFieldChange(idx, 'notes', e.target.value)}
-                              placeholder="ملاحظات المطابقة الفنية للبند..."
-                              className="w-full px-2 py-1 border rounded text-[11px] outline-none"
-                            />
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Financial Pricing Cells */}
-                      {(!isTwoEnvelopes || sessionPhase === 'financial') && (
-                        <>
-                          <td className="p-3">
-                            <input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              required
-                              value={item.unitPrice}
-                              onChange={(e) => handleItemFieldChange(idx, 'unitPrice', e.target.value)}
-                              placeholder="سعر الوحدة"
-                              className="w-full px-2.5 py-1.5 border rounded-lg text-xs font-mono font-bold focus:ring-2 focus:ring-sky-500 outline-none"
-                            />
-                          </td>
-
-                          <td className="p-3 font-mono font-bold text-emerald-800 text-sm">
-                            {item.totalPrice?.toLocaleString()} ج.م
-                          </td>
-                        </>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Summary Bar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 border">
-              <div className="flex items-center gap-4 text-xs font-bold">
-                <div>
-                  <span className="text-slate-500">النتيجة الفنية المحسوبة: </span>
-                  {isPointSystem ? (
-                    <span className="font-mono text-sm text-sky-800 font-extrabold">
-                      {calculateOverallTechnical().score}%
-                    </span>
-                  ) : (
-                    <span className={`font-bold ${
-                      calculateOverallTechnical().status.includes('مقبول') ? 'text-emerald-700' : 'text-rose-700'
-                    }`}>
-                      {calculateOverallTechnical().status}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {(!isTwoEnvelopes || sessionPhase === 'financial') && (
-                <div className="text-sm font-extrabold text-emerald-900 bg-emerald-100/60 px-4 py-2 rounded-xl border border-emerald-300">
-                  إجمالي قيمة العطاء المالي: <span className="font-mono text-base">{activeFinancialTotal.toLocaleString()} ج.م</span>
-                </div>
-              )}
-            </div>
+                );
+              })}</tbody>
+              <tfoot><tr className="font-bold"><td colSpan={3} className={td}>الإجمالي</td>{submissions.map((s) => <td key={s.SubmissionId} colSpan={3} className={td}>{num(s.FinancialTotalAmount)}</td>)}</tr></tfoot>
+            </table>
           </div>
+          </>
+        );
+      })()}
 
-          {/* Form Action Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t">
-            <button
-              type="button"
-              onClick={() => { setActiveSubmission(null); setIsNewBidModalOpen(false); }}
-              className="px-5 py-2.5 text-slate-600 hover:bg-slate-100 font-bold rounded-xl text-xs"
-            >
-              إلغاء
-            </button>
-
-            <button
-              type="submit"
-              className="px-8 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl text-xs shadow-md shadow-sky-600/20"
-            >
-              {activeSubmission ? 'حفظ وتحديث بيانات العطاء 💾' : 'اعتماد وحفظ العطاء الجديد 💾'}
-            </button>
+      <DialogHost />
+      {popup && bid && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className={box + ' w-full max-w-md'}>
+            <b>{popup.label}</b>
+            {popup.type === 'note'
+              ? <textarea rows={5} className={inp} value={bid.x.docs[popup.key]?.note || ''} onChange={(e) => setDoc(popup.key, { note: e.target.value })} />
+              : <input type="file" accept="image/*,.pdf,.doc,.docx" onChange={(e) => {
+                  const file = e.target.files[0];
+                  if (!file) return;
+                  if (file.size > 3 * 1024 * 1024) return showError('حجم الملف يتجاوز الحد المسموح به (3 ميجابايت). يرجى اختيار ملف أصغر.', 'ملف كبير الحجم');
+                  const reader = new FileReader();
+                  reader.onload = () => setDoc(popup.key, { file: reader.result, fileName: file.name });
+                  reader.readAsDataURL(file);
+                }} />}
+            {popup.type === 'file' && bid.x.docs[popup.key]?.file && <a className="text-sky-700 underline block" download={bid.x.docs[popup.key].fileName} href={bid.x.docs[popup.key].file}>{bid.x.docs[popup.key].fileName}</a>}
+            <button onClick={() => setPopup(null)} className="bg-sky-600 text-white rounded-lg px-5 py-1.5 font-bold">تم</button>
           </div>
-
-        </form>
+        </div>
       )}
 
       {/* Official Opening Minutes Modal (محضر فتح المظاريف الرسمي) */}
@@ -1137,7 +433,7 @@ export default function EnvelopeOpening() {
                 <tbody>
                   {submissions.map((sub, i) => (
                     <tr key={i}>
-                      <td className="border border-slate-300 p-2 text-center font-mono font-bold">{sub.BidFractionSerial}</td>
+                      <td className="border border-slate-300 p-2 text-center font-mono font-bold">{`${i + 1}/${submissions.length}`}</td>
                       <td className="border border-slate-300 p-2 font-bold">{sub.CompanyName}</td>
                       <td className="border border-slate-300 p-2 font-mono">{sub.InitialInsuranceAmount?.toLocaleString()} ج.م ({sub.GuaranteePaymentMethod})</td>
                       <td className="border border-slate-300 p-2">
