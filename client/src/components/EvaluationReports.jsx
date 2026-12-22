@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Printer, FileText, Pencil } from 'lucide-react';
+import { normalizeOperationType, isPointSystemTender, formatDateAr } from '../utils/formatters';
 
 export default function EvaluationReports({
   selectedTender,
@@ -21,15 +22,9 @@ export default function EvaluationReports({
   const [reportDate, setReportDate] = useState(new Date().toLocaleDateString('ar-EG'));
   const [extraNote, setExtraNote] = useState('');
 
-  const rawOpVal = Array.isArray(selectedTender?.OperationType)
-    ? selectedTender.OperationType.find(Boolean)
-    : selectedTender?.OperationType;
-  const rawOpType = String(rawOpVal || 'توريدات').trim();
-  const opType = rawOpType.includes('توريدات') ? 'توريدات' : rawOpType.includes('تعاقدات') ? 'تعاقدات' : rawOpType.includes('مقاولات') ? 'مقاولات' : rawOpType;
+  const opType = normalizeOperationType(selectedTender?.OperationType);
   const isSupplies = opType === 'توريدات';
-  const isPointSystem =
-    selectedTender?.TechnicalEvaluationMethod === 'نظام نقاط' ||
-    selectedTender?.TechnicalEvaluationMethod === 'نظام النقاط';
+  const isPointSystem = isPointSystemTender(selectedTender);
   const totalEvalScore = parseFloat(selectedTender?.TotalEvaluationScore) || 100;
   const allowSplit = Boolean(
     selectedTender?.AllowSplitAwarding === true ||
@@ -77,14 +72,7 @@ export default function EvaluationReports({
     { id: 'tech_points', label: 'نموذج التقرير الفني - تعاقدات بالنقاط' },
   ];
 
-  const formatDate = (d) => {
-    if (!d) return '—';
-    try {
-      return new Date(d).toLocaleDateString('ar-EG');
-    } catch {
-      return String(d).slice(0, 10);
-    }
-  };
+  const formatDate = (d) => formatDateAr(d, '—');
 
   const todayStr = new Date().toLocaleDateString('ar-EG');
   const dayName = new Date().toLocaleDateString('ar-EG', { weekday: 'long' });

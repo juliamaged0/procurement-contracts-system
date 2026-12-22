@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -66,7 +66,7 @@ function WorkflowBar({ currentStep }) {
                 {s.step < currentStep ? '✓' : s.step}
               </div>
               <span>{s.label}</span>
-              {s.step === currentStep && <div className="w-2 h-2 rounded-full bg-white/70 animate-pulse mr-auto" />}
+              {s.step === currentStep && <div className="w-2 h-2 rounded-full bg-white/70 mr-auto" />}
             </div>
             {idx < WORKFLOW_STEPS.length - 1 && <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />}
           </React.Fragment>
@@ -222,7 +222,7 @@ export default function FinancialReview() {
                     <div className="font-bold text-slate-800 text-xs mb-1 truncate">{req.OperationName}</div>
                     <div className="text-[11px] text-slate-500 truncate">{req.RequestingDepartment}</div>
                     <div className="flex items-center gap-2 mt-1.5">
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${req.OperationType === 'توريدات' ? 'bg-emerald-100 text-emerald-700' : req.OperationType === 'مزادات' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{req.OperationType}</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${req.OperationType === 'توريدات' ? 'bg-emerald-100 text-emerald-700' : req.OperationType === 'مزادات' ? 'bg-sky-100 text-sky-800' : 'bg-blue-100 text-blue-700'}`}>{req.OperationType}</span>
                     </div>
                   </button>
                 ))}

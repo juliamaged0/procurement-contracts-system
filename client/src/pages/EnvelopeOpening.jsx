@@ -40,21 +40,45 @@ export default function EnvelopeOpening() {
   const required = Number(selectedTender?.InitialGuaranteeAmount || 0);
 
   const loadAccounts = async () => {
-    const { data } = await axios.get('/api/party-accounts');
-    setAccounts(Object.fromEntries(data.map((a) => [a.CompanyName, Number(a.AccountBalance)])));
+    try {
+      const { data } = await axios.get('/api/party-accounts');
+      if (Array.isArray(data)) {
+        setAccounts(Object.fromEntries(data.map((a) => [a.CompanyName, Number(a.AccountBalance) || 0])));
+      }
+    } catch (e) {
+      console.warn('party-accounts load skipped:', e?.response?.data?.error || e.message);
+    }
   };
 
   useEffect(() => {
     (async () => {
-      try {
-        const [t, s, c] = await Promise.all([axios.get('/api/tenders'), axios.get('/api/registry/supply'), axios.get('/api/registry/contracts')]);
-        setTenders(t.data || []);
-        setParties([
-          ...(s.data || []).flatMap((g) => (g.vendors || []).map((v) => ({ ...v, type: 'مورد' }))),
-          ...(c.data || []).flatMap((g) => (g.subGroups || []).flatMap((sg) => (sg.contractors || []).map((x) => ({ ...x, type: 'مقاول', branch: x.FederationBranch, grade: x.FederationGrade })))),
-        ]);
-        await loadAccounts();
-      } catch (e) { showError(e, 'تعذر تحميل البيانات'); }
+      const [tRes, sRes, cRes] = await Promise.allSettled([
+        axios.get('/api/tenders'),
+        axios.get('/api/registry/supply'),
+        axios.get('/api/registry/contracts'),
+      ]);
+
+      if (tRes.status === 'fulfilled') {
+        setTenders(Array.isArray(tRes.value.data) ? tRes.value.data : []);
+      } else {
+        console.error('tenders load error:', tRes.reason);
+      }
+
+      const supplyList = sRes.status === 'fulfilled' && Array.isArray(sRes.value.data) ? sRes.value.data : [];
+      const contractList = cRes.status === 'fulfilled' && Array.isArray(cRes.value.data) ? cRes.value.data : [];
+      if (sRes.status === 'rejected') console.warn('registry/supply load skipped:', sRes.reason?.response?.data?.error || sRes.reason?.message);
+      if (cRes.status === 'rejected') console.warn('registry/contracts load skipped:', cRes.reason?.response?.data?.error || cRes.reason?.message);
+
+      setParties([
+        ...supplyList.flatMap((g) => (g.vendors || []).map((v) => ({ ...v, type: 'مورد' }))),
+        ...contractList.flatMap((g) => (g.subGroups || []).flatMap((sg) => (sg.contractors || []).map((x) => ({ ...x, type: 'مقاول', branch: x.FederationBranch, grade: x.FederationGrade })))),
+      ]);
+
+      await loadAccounts();
+
+      if (tRes.status === 'rejected') {
+        showError(tRes.reason, 'تعذر تحميل العمليات');
+      }
     })();
   }, []);
 

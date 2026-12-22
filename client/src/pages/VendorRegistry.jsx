@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   Users, Search, PlusCircle, ChevronDown, ChevronUp, Package, HardHat,
@@ -351,13 +351,29 @@ export default function VendorRegistry() {
   const toggle = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
   const load = async () => {
-    try {
-      const [s, c] = await Promise.all([axios.get(`${API}/supply`), axios.get(`${API}/contracts`)]);
-      const a = await axios.get('/api/party-accounts');
-      setAccounts(Object.fromEntries(a.data.map((x) => [x.CompanyName, x.AccountBalance])));
-      setSupply(s.data || []);
-      setContracts(c.data || []);
-    } catch (e) { console.error(e); }
+    const [sRes, cRes, aRes] = await Promise.allSettled([
+      axios.get(`${API}/supply`),
+      axios.get(`${API}/contracts`),
+      axios.get('/api/party-accounts'),
+    ]);
+
+    if (sRes.status === 'fulfilled') {
+      setSupply(Array.isArray(sRes.value.data) ? sRes.value.data : []);
+    } else {
+      console.error('supply registry load failed:', sRes.reason?.response?.data?.error || sRes.reason?.message);
+    }
+
+    if (cRes.status === 'fulfilled') {
+      setContracts(Array.isArray(cRes.value.data) ? cRes.value.data : []);
+    } else {
+      console.error('contracts registry load failed:', cRes.reason?.response?.data?.error || cRes.reason?.message);
+    }
+
+    if (aRes.status === 'fulfilled' && Array.isArray(aRes.value.data)) {
+      setAccounts(Object.fromEntries(aRes.value.data.map((x) => [x.CompanyName, x.AccountBalance])));
+    } else if (aRes.status === 'rejected') {
+      console.warn('party-accounts load skipped:', aRes.reason?.response?.data?.error || aRes.reason?.message);
+    }
   };
   useEffect(() => { load(); }, []);
   const done = () => { setModal(null); load(); };
@@ -449,7 +465,7 @@ export default function VendorRegistry() {
         <div key={g.GroupId} className="border-b border-slate-100">
           <div className="flex items-center justify-between p-3 cursor-pointer hover:bg-slate-50" onClick={() => toggle('c-' + g.GroupId)}>
             <div className="flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 text-xs font-extrabold flex items-center justify-center">{g.GroupNo ?? '•'}</span>
+              <span className="w-8 h-8 rounded-full bg-sky-100 text-sky-800 text-xs font-extrabold flex items-center justify-center">{g.GroupNo ?? '•'}</span>
               <div>
                 <div className="font-bold text-sm text-slate-800">{g.GroupName}</div>
                 {REQUIREMENT[g.RequirementType] && <div className="text-[10px] text-rose-600 font-bold">{REQUIREMENT[g.RequirementType]}</div>}
@@ -460,7 +476,7 @@ export default function VendorRegistry() {
               <span className="text-[11px] bg-slate-100 px-2 py-0.5 rounded-full font-semibold">{cons.length} مقاول</span>
               <RowActions onEdit={() => edit('contract-group', g.GroupId, 'تعديل المجموعة الرئيسية', { name: g.GroupName }, NAME)} onDelete={() => remove('contract-group', g.GroupId, g.GroupName)} />
               <button onClick={(e) => { e.stopPropagation(); setModal({ type: 'subgroup', groupId: g.GroupId }); }}
-                className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
+                className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
                 <Layers className="w-3.5 h-3.5" />إضافة مجموعة فرعية
               </button>
               {gOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
@@ -480,7 +496,7 @@ export default function VendorRegistry() {
                         <span className="text-[11px] bg-white px-2 py-0.5 rounded-full border">{s.contractors.length} مقاول</span>
                         <RowActions onEdit={() => edit('sub-group', s.SubGroupId, 'تعديل المجموعة الفرعية', { name: s.SubGroupName }, NAME)} onDelete={() => remove('sub-group', s.SubGroupId, s.SubGroupName)} />
                         <button onClick={(e) => { e.stopPropagation(); setModal({ type: 'contractor', group: g, subGroup: s }); }}
-                          className="px-2.5 py-1 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
+                          className="px-2.5 py-1 bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
                           <PlusCircle className="w-3.5 h-3.5" />إضافة مقاول
                         </button>
                         {sOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
@@ -557,11 +573,11 @@ export default function VendorRegistry() {
         </button>
 
         <button onClick={() => setMode('contracts')}
-          className={`text-right rounded-2xl border-2 p-4 transition-all ${mode === 'contracts' ? 'border-indigo-500 bg-indigo-50 ring-4 ring-indigo-100' : 'border-slate-200 bg-white hover:border-indigo-300'}`}>
-          <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><HardHat className="w-5 h-5 text-indigo-600" />التعاقدات</div>
+          className={`text-right rounded-2xl border-2 p-4 transition-all ${mode === 'contracts' ? 'border-sky-600 bg-sky-50 ring-4 ring-sky-100' : 'border-slate-200 bg-white hover:border-sky-300'}`}>
+          <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><HardHat className="w-5 h-5 text-sky-700" />التعاقدات</div>
           <div className="grid grid-cols-4 gap-2">
-            <StatCard icon={Layers} label="المجموعات" value={stats.contracts.groups} tone="bg-white border-indigo-200 text-indigo-800" />
-            <StatCard icon={Layers} label="الفرعية" value={stats.contracts.subs} tone="bg-white border-indigo-200 text-indigo-800" />
+            <StatCard icon={Layers} label="المجموعات" value={stats.contracts.groups} tone="bg-white border-sky-200 text-slate-800" />
+            <StatCard icon={Layers} label="الفرعية" value={stats.contracts.subs} tone="bg-white border-sky-200 text-slate-800" />
             <StatCard icon={Building2} label="المقاولين" value={stats.contracts.contractors} tone="bg-white border-slate-200 text-slate-800" />
             <StatCard icon={ShieldAlert} label="المشطوبين" value={stats.contracts.red} tone="bg-white border-rose-200 text-rose-700" />
           </div>
@@ -582,7 +598,7 @@ export default function VendorRegistry() {
           </button>
         ) : (
           <button onClick={() => setModal({ type: 'contractGroup' })}
-            className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5">
+            className="px-4 py-2.5 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5">
             <PlusCircle className="w-4 h-4" />إضافة مجموعة رئيسية
           </button>
         )}

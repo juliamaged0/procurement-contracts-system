@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
-import { Printer, Save, RotateCcw, Plus, FileText, CheckCircle2 } from 'lucide-react';
+import { Save, RotateCcw, Plus, FileText, CheckCircle2 } from 'lucide-react';
 import EvaluationReports from '../components/EvaluationReports';
+import { normalizeOperationType, isPointSystemTender } from '../utils/formatters';
 
 const DEFAULT_SUPPLY_STATUSES = [
   'مقبول',
@@ -151,25 +152,10 @@ export default function Evaluation() {
   }, [tenders]);
 
   const selectedTender = tenders.find(t => String(t.TenderId) === String(selectedTenderId));
-  // Normalize OperationType safely (handles string or array from node-mssql duplicate alias)
-  const rawOpVal = Array.isArray(selectedTender?.OperationType)
-    ? selectedTender.OperationType.find(Boolean)
-    : selectedTender?.OperationType;
-  const rawOpType = String(rawOpVal || 'توريدات').trim();
-  const opType = rawOpType.includes('توريدات')
-    ? 'توريدات'
-    : rawOpType.includes('تعاقدات')
-    ? 'تعاقدات'
-    : rawOpType.includes('مقاولات')
-    ? 'مقاولات'
-    : rawOpType.includes('مزادات')
-    ? 'مزادات'
-    : rawOpType;
+  const opType = normalizeOperationType(selectedTender?.OperationType);
   const isSupplies = opType === 'توريدات';
   const isContracts = !isSupplies;
-  const isPointSystem =
-    selectedTender?.TechnicalEvaluationMethod === 'نظام نقاط' ||
-    selectedTender?.TechnicalEvaluationMethod === 'نظام النقاط';
+  const isPointSystem = isPointSystemTender(selectedTender);
   const isPracticeMethod = (selectedTender?.TenderMethod || '').includes('ممارسة');
   const allowSplit = Boolean(
     selectedTender?.AllowSplitAwarding === true ||

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, UserCheck, LogOut, FileText, Bell } from 'lucide-react';
+import { UserCheck, LogOut, FileText } from 'lucide-react';
 import { fixMojibake } from '../utils/fixMojibake';
 
 export default function Navbar() {

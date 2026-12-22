@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -32,7 +32,7 @@ const DEPARTMENTS = [
 const OPERATION_TYPES = [
   { value: 'تعاقدات', label: 'تعاقدات ومقاولات', color: 'border-blue-300 text-blue-700 bg-blue-50', active: 'bg-blue-600 border-blue-600 text-white' },
   { value: 'توريدات', label: 'توريدات سلع ومهمات', color: 'border-emerald-300 text-emerald-700 bg-emerald-50', active: 'bg-emerald-600 border-emerald-600 text-white' },
-  { value: 'مزادات', label: 'مزادات وبيع خردة', color: 'border-purple-300 text-purple-700 bg-purple-50', active: 'bg-purple-600 border-purple-600 text-white' },
+  { value: 'مزادات', label: 'مزادات وبيع خردة', color: 'border-sky-300 text-sky-800 bg-sky-50', active: 'bg-sky-700 border-sky-700 text-white' },
 ];
 
 const TENDER_METHODS_MAP = {
@@ -678,7 +678,7 @@ export default function NeedsRequest() {
       {/* Top Header */}
       <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm flex items-center justify-between flex-wrap gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+          <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-700">
             <ClipboardList className="w-5 h-5" />
           </div>
           <div>
@@ -693,7 +693,7 @@ export default function NeedsRequest() {
             onClick={() => setActiveTab('form')}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               activeTab === 'form'
-                ? 'bg-white text-indigo-700 shadow-sm'
+                ? 'bg-white text-sky-800 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -705,7 +705,7 @@ export default function NeedsRequest() {
             onClick={() => { setActiveTab('list'); fetchRequests(); }}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               activeTab === 'list'
-                ? 'bg-white text-indigo-700 shadow-sm'
+                ? 'bg-white text-sky-800 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -744,8 +744,8 @@ export default function NeedsRequest() {
 
           {/* Stepper Banner */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="bg-white border-2 border-indigo-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shrink-0">1</div>
+            <div className="bg-white border-2 border-sky-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-sky-700 text-white flex items-center justify-center font-black text-sm shrink-0">1</div>
               <div className="text-xs font-bold text-slate-800">بيانات الاحتياج والتقييم الفني</div>
             </div>
 
@@ -754,8 +754,8 @@ export default function NeedsRequest() {
               <div className="text-xs font-bold text-slate-800">البيانات والمراجعة المالية</div>
             </div>
 
-            <div className="bg-white border-2 border-purple-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center font-black text-sm shrink-0">3</div>
+            <div className="bg-white border-2 border-sky-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-sky-700 text-white flex items-center justify-center font-black text-sm shrink-0">3</div>
               <div className="text-xs font-bold text-slate-800">الموافقات الورقية والاعتماد</div>
             </div>
           </div>
@@ -763,10 +763,10 @@ export default function NeedsRequest() {
           {/* --------------------------------------------------------------------- */}
           {/* SECTION 1: NEEDS REQUEST, SPECS & TECHNICAL EVALUATION SYSTEM         */}
           {/* --------------------------------------------------------------------- */}
-          <div className="bg-white rounded-3xl border border-indigo-100 shadow-sm overflow-hidden">
-            <div className="bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 p-5 border-b border-indigo-100 flex items-center justify-between flex-wrap gap-2">
+          <div className="bg-white rounded-3xl border border-sky-100 shadow-sm overflow-hidden">
+            <div className="bg-gradient-to-r from-sky-50/80 via-white to-sky-50/40 p-5 border-b border-sky-100 flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/30">
+                <div className="w-10 h-10 rounded-xl bg-sky-700 text-white flex items-center justify-center shadow-md shadow-sky-700/30">
                   <ClipboardList className="w-5 h-5" />
                 </div>
                 <div>
@@ -810,7 +810,7 @@ export default function NeedsRequest() {
                     value={formData.operationName}
                     onChange={handleInputChange}
                     placeholder="مثال: توريد طلمبات غاطسة ومهمات كهروميكانيكية لمحطة مياه النزهة"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-600 outline-none"
                   />
                 </div>
 
@@ -821,7 +821,7 @@ export default function NeedsRequest() {
                     name="requestingDepartment"
                     value={formData.requestingDepartment}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white font-medium"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-600 outline-none bg-white font-medium"
                   >
                     <option value="">-- اختر الإدارة الطالبة --</option>
                     {formData.requestingDepartment && !DEPARTMENTS.includes(formData.requestingDepartment) && (
@@ -840,7 +840,7 @@ export default function NeedsRequest() {
                     name="fiscalYear"
                     value={formData.fiscalYear}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none bg-slate-50"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-sky-600 outline-none bg-slate-50"
                   />
                 </div>
 
@@ -856,13 +856,13 @@ export default function NeedsRequest() {
                       value={formData.executionDurationValue || ''}
                       onChange={(e) => handleDurationChange(e.target.value, formData.executionDurationUnit)}
                       placeholder="العدد (مثال: 3)"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-sky-600 outline-none"
                     />
                     <select
                       name="executionDurationUnit"
                       value={formData.executionDurationUnit || 'شهر'}
                       onChange={(e) => handleDurationChange(formData.executionDurationValue, e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white font-medium"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-600 outline-none bg-white font-medium"
                     >
                       <option value="يوم">يوم / أيام</option>
                       <option value="أسبوع">أسبوع / أسابيع</option>
@@ -871,7 +871,7 @@ export default function NeedsRequest() {
                     </select>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1 font-mono">
-                    المدة المسجلة: <span className="font-bold text-indigo-700">{formData.executionDuration || 'لم تحدد'}</span>
+                    المدة المسجلة: <span className="font-bold text-sky-800">{formData.executionDuration || 'لم تحدد'}</span>
                   </p>
                 </div>
 
@@ -885,7 +885,7 @@ export default function NeedsRequest() {
                         type="checkbox"
                         checked={formData.hasWarehouseBalance}
                         onChange={(e) => handleWarehouseCheckbox(e.target.checked)}
-                        className="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 cursor-pointer"
+                        className="w-4 h-4 text-sky-700 rounded focus:ring-sky-600 cursor-pointer"
                       />
                       <span className="text-xs font-bold text-slate-800">
                         {formData.hasWarehouseBalance ? 'يوجد رصيد متوفر بالمخازن' : 'لا يوجد رصيد بالمخازن (تم الفحص والتحقق)'}
@@ -899,7 +899,7 @@ export default function NeedsRequest() {
                           value={formData.warehouseBalanceDetails || ''}
                           onChange={(e) => handleWarehouseDetailsChange(e.target.value)}
                           placeholder="حدد الكميات المتوفرة بالمخزن وسبب طلب كميات إضافية..."
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none bg-white"
                         />
                       </div>
                     ) : (
@@ -913,11 +913,11 @@ export default function NeedsRequest() {
               </div>
 
               {/* TECHNICAL EVALUATION SYSTEM (Pass/Fail vs Points) */}
-              <div className="p-4 bg-indigo-50/60 border-2 border-indigo-200 rounded-2xl space-y-4">
+              <div className="p-4 bg-sky-50/60 border-2 border-sky-200 rounded-2xl space-y-4">
                 <div className="flex items-center gap-2">
-                  <Award className="w-5 h-5 text-indigo-700" />
+                  <Award className="w-5 h-5 text-sky-800" />
                   <div>
-                    <span className="text-xs font-black text-indigo-900">نظام التقييم الفني المعتمد للعملية</span>
+                    <span className="text-xs font-black text-slate-900">نظام التقييم الفني المعتمد للعملية</span>
                   </div>
                 </div>
 
@@ -928,12 +928,12 @@ export default function NeedsRequest() {
                     onClick={() => setFormData(prev => ({ ...prev, technicalEvaluationMethod: 'مطابق أو غير مطابق' }))}
                     className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-center gap-3 ${
                       formData.technicalEvaluationMethod === 'مطابق أو غير مطابق'
-                        ? 'bg-white border-indigo-600 shadow-md ring-2 ring-indigo-500/20'
-                        : 'bg-white/60 border-slate-200 hover:border-indigo-300 text-slate-600'
+                        ? 'bg-white border-sky-700 shadow-md ring-2 ring-sky-600/20'
+                        : 'bg-white/60 border-slate-200 hover:border-sky-300 text-slate-600'
                     }`}
                   >
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                      formData.technicalEvaluationMethod === 'مطابق أو غير مطابق' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300'
+                      formData.technicalEvaluationMethod === 'مطابق أو غير مطابق' ? 'border-sky-700 bg-sky-700 text-white' : 'border-slate-300'
                     }`}>
                       {formData.technicalEvaluationMethod === 'مطابق أو غير مطابق' && <Check className="w-3 h-3 font-bold" />}
                     </div>
@@ -947,12 +947,12 @@ export default function NeedsRequest() {
                     onClick={() => setFormData(prev => ({ ...prev, technicalEvaluationMethod: 'نظام نقاط' }))}
                     className={`p-3.5 rounded-2xl border-2 text-right transition-all flex items-center gap-3 ${
                       formData.technicalEvaluationMethod === 'نظام نقاط'
-                        ? 'bg-white border-indigo-600 shadow-md ring-2 ring-indigo-500/20'
-                        : 'bg-white/60 border-slate-200 hover:border-indigo-300 text-slate-600'
+                        ? 'bg-white border-sky-700 shadow-md ring-2 ring-sky-600/20'
+                        : 'bg-white/60 border-slate-200 hover:border-sky-300 text-slate-600'
                     }`}
                   >
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                      formData.technicalEvaluationMethod === 'نظام نقاط' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300'
+                      formData.technicalEvaluationMethod === 'نظام نقاط' ? 'border-sky-700 bg-sky-700 text-white' : 'border-slate-300'
                     }`}>
                       {formData.technicalEvaluationMethod === 'نظام نقاط' && <Check className="w-3 h-3 font-bold" />}
                     </div>
@@ -964,7 +964,7 @@ export default function NeedsRequest() {
 
                 {/* If POINTS SYSTEM: Show Minimum Passing Score & Overall Criteria */}
                 {isPointsSystem && (
-                  <div className="p-4 bg-white border border-indigo-200 rounded-2xl space-y-3 animate-fadeIn">
+                  <div className="p-4 bg-white border border-sky-200 rounded-2xl space-y-3 animate-fadeIn">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -978,7 +978,7 @@ export default function NeedsRequest() {
                             name="minPassingScore"
                             value={formData.minPassingScore}
                             onChange={handleInputChange}
-                            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono font-bold focus:ring-2 focus:ring-indigo-500 outline-none"
+                            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono font-bold focus:ring-2 focus:ring-sky-600 outline-none"
                           />
                           <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">من 100</span>
                         </div>
@@ -994,13 +994,13 @@ export default function NeedsRequest() {
                           value={formData.technicalCriteriaNotes}
                           onChange={handleInputChange}
                           placeholder="مثال: الكفاءة الفنية 40%، سابقة الأعمال 30%، الضمان 20%، سرعة التوريد 10%"
-                          className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 outline-none"
+                          className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none"
                         />
                       </div>
                     </div>
 
-                    <div className="text-[11px] text-indigo-800 bg-indigo-50 p-2.5 rounded-xl font-medium flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <div className="text-[11px] text-slate-800 bg-sky-50 p-2.5 rounded-xl font-medium flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-sky-700 shrink-0" />
                       <span>
                         ملاحظة: في القسم الثاني بجدول البنود، يمكنك تحديد مواصفات واشتراطات كل بند، والدرجات ومعايير التقييم الخاصة بكل بند على حدة.
                       </span>
@@ -1013,22 +1013,22 @@ export default function NeedsRequest() {
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-indigo-600" />
+                    <FileText className="w-4 h-4 text-sky-700" />
                     <span className="text-xs font-black text-slate-800">
                       وثائق المواصفات الفنية والاشتراطات العامة (Documentation)
                     </span>
                   </div>
-                  <span className="text-[10px] bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full font-bold">
+                  <span className="text-[10px] bg-sky-100 text-slate-800 px-2.5 py-0.5 rounded-full font-bold">
                     مستند رسمي معتمد
                   </span>
                 </div>
 
                 {/* Upload or View Specs Document */}
-                <div className="bg-white p-3.5 rounded-xl border border-dashed border-indigo-200 hover:border-indigo-400 transition-colors">
+                <div className="bg-white p-3.5 rounded-xl border border-dashed border-sky-200 hover:border-sky-500 transition-colors">
                   {formData.specsFileName ? (
                     <div className="flex items-center justify-between flex-wrap gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                        <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center font-bold">
                           <Paperclip className="w-5 h-5" />
                         </div>
                         <div>
@@ -1051,7 +1051,7 @@ export default function NeedsRequest() {
                             href={formData.specsFilePath.startsWith('http') ? formData.specsFilePath : `http://localhost:5000${formData.specsFilePath}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors"
+                            className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-sky-800 hover:bg-sky-100 transition-colors"
                           >
                             <Download className="w-3.5 h-3.5" />
                             <span>معاينة / تحميل</span>
@@ -1070,7 +1070,7 @@ export default function NeedsRequest() {
                     </div>
                   ) : (
                     <label className="flex flex-col items-center justify-center py-4 cursor-pointer text-center">
-                      <FileUp className="w-8 h-8 text-indigo-500 mb-2 stroke-[1.5]" />
+                      <FileUp className="w-8 h-8 text-sky-600 mb-2 stroke-[1.5]" />
                       <span className="text-xs font-bold text-slate-700">
                         انقر هنا أو اسحب ملف المواصفات الفنية الكاملة (PDF / Word / صور)
                       </span>
@@ -1094,7 +1094,7 @@ export default function NeedsRequest() {
                     value={formData.specsAndConditions}
                     onChange={handleInputChange}
                     placeholder="ملخص الشروط الفنية العامة، الماركات المقبولة، أو معايير الجودة..."
-                    className="w-full p-3 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
+                    className="w-full p-3 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none bg-white"
                   />
                 </div>
               </div>
@@ -1107,7 +1107,7 @@ export default function NeedsRequest() {
                     name="requiresSample"
                     checked={formData.requiresSample}
                     onChange={handleInputChange}
-                    className="w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500 cursor-pointer"
+                    className="w-5 h-5 text-sky-700 rounded focus:ring-sky-600 cursor-pointer"
                   />
                   <div>
                     <span className="text-xs font-black text-slate-800">هل تتطلب العملية تقديم عينات فنية للاختبار والمعاينة؟</span>
@@ -1121,7 +1121,7 @@ export default function NeedsRequest() {
                     value={formData.sampleDetails}
                     onChange={handleInputChange}
                     placeholder="حدد مواصفات العينة المطلوبة وعددها وميعاد تسليمها..."
-                    className="flex-1 w-full md:w-auto px-4 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 outline-none"
+                    className="flex-1 w-full md:w-auto px-4 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none"
                   />
                 )}
               </div>
@@ -1481,7 +1481,7 @@ export default function NeedsRequest() {
 
                             {/* Status tag */}
                             {isPointsSystem ? (
-                              <span className="text-[10px] bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-md font-bold">
+                              <span className="text-[10px] bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-md font-bold">
                                 تقييم بنظام النقاط: {item.itemMinPassingScore || 70} / {item.itemMaxScore || 100} درجة
                               </span>
                             ) : (
@@ -1500,7 +1500,7 @@ export default function NeedsRequest() {
                           <button
                             type="button"
                             onClick={() => handleToggleExpandItem(idx)}
-                            className="flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg transition-colors"
+                            className="flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-slate-800 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg transition-colors"
                           >
                             <span>{item.isExpanded ? 'إخفاء الشروط الفنية والمعايير' : 'تحديد شروط ومعايير تقييم البند'}</span>
                             {item.isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -1509,7 +1509,7 @@ export default function NeedsRequest() {
 
                         {/* Collapsible Detailed Tech Specs & Points per Item */}
                         {item.isExpanded && (
-                          <div className="p-3.5 bg-slate-50 border border-indigo-200 rounded-xl space-y-3 text-xs animate-fadeIn">
+                          <div className="p-3.5 bg-slate-50 border border-sky-200 rounded-xl space-y-3 text-xs animate-fadeIn">
                             <div>
                               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                                 المواصفات والاشتراطات الفنية الخاصة بهذا البند:
@@ -1519,7 +1519,7 @@ export default function NeedsRequest() {
                                 value={item.specs}
                                 onChange={(e) => handleItemChange(idx, 'specs', e.target.value)}
                                 placeholder="المواصفات الفنية المعتمدة للبند، الكفاءة، بلد المنشأ، أو الشهادات المطلوبة لهذا الصنف..."
-                                className="w-full p-2 border rounded-xl text-xs bg-white focus:ring-1 focus:ring-indigo-500 outline-none"
+                                className="w-full p-2 border rounded-xl text-xs bg-white focus:ring-1 focus:ring-sky-600 outline-none"
                               />
                             </div>
 
@@ -1550,7 +1550,7 @@ export default function NeedsRequest() {
                                     max="100"
                                     value={item.itemMinPassingScore}
                                     onChange={(e) => handleItemChange(idx, 'itemMinPassingScore', e.target.value)}
-                                    className="w-full p-1.5 border rounded-lg text-xs font-mono text-center font-bold text-purple-700 outline-none"
+                                    className="w-full p-1.5 border rounded-lg text-xs font-mono text-center font-bold text-sky-800 outline-none"
                                   />
                                 </div>
 
@@ -1575,7 +1575,7 @@ export default function NeedsRequest() {
                                 <button
                                   type="button"
                                   onClick={() => handleApplyCriteriaToAll(idx)}
-                                  className="text-[10px] font-bold text-indigo-700 hover:text-indigo-900 bg-white border border-indigo-200 px-2.5 py-1 rounded-lg transition-colors mr-auto"
+                                  className="text-[10px] font-bold text-sky-800 hover:text-slate-900 bg-white border border-sky-200 px-2.5 py-1 rounded-lg transition-colors mr-auto"
                                 >
                                   تطبيق المعايير على جميع البنود
                                 </button>
@@ -1606,10 +1606,10 @@ export default function NeedsRequest() {
           {/* --------------------------------------------------------------------- */}
           {/* SECTION 3: PAPER APPROVALS & FINAL AUTHORITY DECISION                 */}
           {/* --------------------------------------------------------------------- */}
-          <div className="bg-white rounded-3xl border border-purple-100 shadow-sm overflow-hidden">
-            <div className="bg-gradient-to-r from-purple-50/80 via-white to-purple-50/40 p-5 border-b border-purple-100 flex items-center justify-between flex-wrap gap-2">
+          <div className="bg-white rounded-3xl border border-sky-100 shadow-sm overflow-hidden">
+            <div className="bg-gradient-to-r from-sky-50/80 via-white to-sky-50/40 p-5 border-b border-sky-100 flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-md shadow-purple-600/30">
+                <div className="w-10 h-10 rounded-xl bg-sky-700 text-white flex items-center justify-center shadow-md shadow-sky-700/30">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
@@ -1624,10 +1624,10 @@ export default function NeedsRequest() {
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    <Stamp className="w-4 h-4 text-purple-600" />
+                    <Stamp className="w-4 h-4 text-sky-700" />
                     <span className="text-xs font-black text-slate-800">أولاً: تسجيل موقف الإدارة المالية (تأشيرة الموازنة) *</span>
                   </div>
-                  <span className="text-[11px] text-purple-800 bg-purple-100 font-bold px-2.5 py-1 rounded-lg">
+                  <span className="text-[11px] text-slate-800 bg-sky-100 font-bold px-2.5 py-1 rounded-lg">
                     {formData.financialStatus === 'APPROVED' ? 'الحالة: معتمد مالياً' : formData.financialStatus === 'REJECTED' ? 'الحالة: غير معتمد' : 'الحالة: قيد المراجعة'}
                   </span>
                 </div>
@@ -1695,7 +1695,7 @@ export default function NeedsRequest() {
                       value={formData.budgetHoldReference}
                       onChange={handleInputChange}
                       placeholder="مثال: م.ح/2025/114 أو تأشيرة 45"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-purple-500 outline-none"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none"
                     />
                   </div>
 
@@ -1708,7 +1708,7 @@ export default function NeedsRequest() {
                       name="financialApprovalDate"
                       value={formData.financialApprovalDate}
                       onChange={handleInputChange}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-purple-500 outline-none font-mono"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none font-mono"
                     />
                   </div>
 
@@ -1722,20 +1722,20 @@ export default function NeedsRequest() {
                       value={formData.financialOfficerName || ''}
                       onChange={handleInputChange}
                       placeholder="اسم المراقب أو المدير المالي..."
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-purple-500 outline-none"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Sub-part B: Authority Decision */}
-              <div className="p-4 bg-purple-50/50 rounded-2xl border border-purple-200 space-y-4">
+              <div className="p-4 bg-sky-50/50 rounded-2xl border border-sky-200 space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-purple-700" />
-                    <span className="text-xs font-black text-purple-900">ثانياً: اعتماد وقرار السلطة المختصة</span>
+                    <ShieldCheck className="w-4 h-4 text-sky-800" />
+                    <span className="text-xs font-black text-slate-900">ثانياً: اعتماد وقرار السلطة المختصة</span>
                   </div>
-                  <div className="text-xs font-black bg-purple-100 text-purple-800 px-3 py-1 rounded-xl">
+                  <div className="text-xs font-black bg-sky-100 text-slate-800 px-3 py-1 rounded-xl">
                     السلطة المقررة: {formData.approvalAuthority || computedAuthority}
                   </div>
                 </div>
@@ -1822,7 +1822,7 @@ export default function NeedsRequest() {
                       name="authorityApprovalDate"
                       value={formData.authorityApprovalDate}
                       onChange={handleInputChange}
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-purple-500 outline-none bg-white font-mono"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none bg-white font-mono"
                     />
                   </div>
 
@@ -1834,7 +1834,7 @@ export default function NeedsRequest() {
                       value={formData.reviewedBy}
                       onChange={handleInputChange}
                       placeholder="مثال: السيد المهندس / رئيس مجلس الإدارة"
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-purple-500 outline-none bg-white font-medium"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 outline-none bg-white font-medium"
                     />
                   </div>
                 </div>
@@ -1858,7 +1858,7 @@ export default function NeedsRequest() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2 disabled:opacity-50"
+                className="px-8 py-3.5 bg-sky-700 hover:bg-sky-800 text-white rounded-2xl font-black text-sm shadow-lg shadow-sky-700/30 transition-all flex items-center gap-2 disabled:opacity-50"
               >
                 {submitting ? (
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -1904,7 +1904,7 @@ export default function NeedsRequest() {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => { resetForm(); setActiveTab('form'); }}
-                className="flex items-center gap-1.5 bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-indigo-700 shadow-sm transition-all"
+                className="flex items-center gap-1.5 bg-sky-700 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-sky-800 shadow-sm transition-all"
               >
                 <Plus className="w-4 h-4" />
                 <span>طلب جديد</span>
@@ -1928,7 +1928,7 @@ export default function NeedsRequest() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="بحث باسم العملية، الجهة الطالبة، أو رقم العملية..."
-                className="w-full pr-10 pl-4 py-2 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full pr-10 pl-4 py-2 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-sky-600"
               />
             </div>
 
@@ -1980,7 +1980,7 @@ export default function NeedsRequest() {
                 {loading ? (
                   <tr>
                     <td colSpan={9} className="p-8 text-center text-slate-400">
-                      <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                      <div className="w-6 h-6 border-2 border-sky-700 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                       جاري تحميل الطلبات...
                     </td>
                   </tr>
@@ -2012,14 +2012,14 @@ export default function NeedsRequest() {
                               </span>
                             )}
                             {req.SpecsFileName && (
-                              <span className="inline-flex items-center gap-0.5 text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-medium" title={req.SpecsFileName}>
+                              <span className="inline-flex items-center gap-0.5 text-[10px] text-sky-800 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded font-medium" title={req.SpecsFileName}>
                                 <Paperclip className="w-2.5 h-2.5" />
                                 <span>وثيقة</span>
                               </span>
                             )}
                           </div>
                           {req.FinancialOperationNumber && (
-                            <div className="text-[11px] font-mono text-indigo-600 font-bold">
+                            <div className="text-[11px] font-mono text-sky-700 font-bold">
                               رقم: {req.FinancialOperationNumber}
                             </div>
                           )}
@@ -2032,8 +2032,8 @@ export default function NeedsRequest() {
                         </td>
                         <td className="p-3">
                           {isPoints ? (
-                            <span className="inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded font-bold text-[10px]">
-                              <Award className="w-3 h-3 text-purple-600" />
+                            <span className="inline-flex items-center gap-1 bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded font-bold text-[10px]">
+                              <Award className="w-3 h-3 text-sky-700" />
                               <span>نظام نقاط ({req.MinPassingScore || 70}%)</span>
                             </span>
                           ) : (
@@ -2105,7 +2105,7 @@ export default function NeedsRequest() {
                             <button
                               type="button"
                               onClick={() => handleEditRequest(req)}
-                              className="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 rounded-lg font-bold text-xs transition-colors"
+                              className="px-2.5 py-1 bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-800 rounded-lg font-bold text-xs transition-colors"
                               title="تعديل أو استكمال بيانات الطلب"
                             >
                               تعديل

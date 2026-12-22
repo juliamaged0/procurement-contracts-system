@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   FolderArchive,
@@ -63,7 +63,7 @@ const DELIVERY_TARGETS = [
 
 const colorMap = {
   sky:     { bg: 'bg-sky-50',     border: 'border-sky-200',     text: 'text-sky-700',     badge: 'bg-sky-100 text-sky-800'     },
-  indigo:  { bg: 'bg-indigo-50',  border: 'border-indigo-200',  text: 'text-indigo-700',  badge: 'bg-indigo-100 text-indigo-800'  },
+  indigo:  { bg: 'bg-sky-50',  border: 'border-sky-200',  text: 'text-sky-800',  badge: 'bg-sky-100 text-slate-800'  },
   emerald: { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', badge: 'bg-emerald-100 text-emerald-800' },
   amber:   { bg: 'bg-amber-50',   border: 'border-amber-200',   text: 'text-amber-700',   badge: 'bg-amber-100 text-amber-800'   },
 };
@@ -453,7 +453,7 @@ export default function SubFileDistribution() {
             <div className="flex items-center gap-3">
               <ProgressBar status={currentDist.Status} />
               <span className={`text-[11px] px-2.5 py-1 rounded-full font-bold ${
-                currentDist.OperationType === 'تعاقدات' ? 'bg-indigo-100 text-indigo-700' :
+                currentDist.OperationType === 'تعاقدات' ? 'bg-sky-100 text-sky-800' :
                 currentDist.OperationType === 'توريدات' ? 'bg-sky-100 text-sky-700' :
                 'bg-amber-100 text-amber-700'
               }`}>{currentDist.OperationType}</span>
@@ -614,7 +614,7 @@ export default function SubFileDistribution() {
                     <Bell className="w-4 h-4 text-amber-500" />
                     إشعارات الاستكمال
                     {currentDist.notifications?.filter(n => !n.IsRead).length > 0 && (
-                      <span className="bg-amber-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold animate-pulse">
+                      <span className="bg-amber-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
                         {currentDist.notifications.filter(n => !n.IsRead).length}
                       </span>
                     )}
@@ -713,7 +713,7 @@ export default function SubFileDistribution() {
                       <td className="p-3.5 font-mono text-sky-700 font-bold">{d.OperationNumber || d.TenderNumber}</td>
                       <td className="p-3.5">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          d.OperationType === 'تعاقدات' ? 'bg-indigo-100 text-indigo-700' :
+                          d.OperationType === 'تعاقدات' ? 'bg-sky-100 text-sky-800' :
                           d.OperationType === 'توريدات' ? 'bg-sky-100 text-sky-700' :
                           'bg-amber-100 text-amber-700'
                         }`}>{d.OperationType}</span>

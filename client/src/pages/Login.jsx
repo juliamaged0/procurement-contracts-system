@@ -1,14 +1,13 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { 
-  Lock, 
-  User, 
-  ShieldCheck, 
-  Building2, 
-  ArrowRight, 
-  KeyRound, 
-  Sparkles,
+import {
+  Lock,
+  User,
+  ShieldCheck,
+  Building2,
+  ArrowRight,
+  KeyRound,
   CheckCircle2
 } from 'lucide-react';
 
@@ -26,12 +25,12 @@ export default function Login() {
 
   // Predefined role accounts for quick switching
   const demoAccounts = [
-    { username: 'sa', password: '1', role: 'المشرف العام (Super Admin)', desc: 'كافة الصلاحيات والإدارة والأرشيف والرقابة', color: 'border-sky-500 bg-sky-50/50' },
-    { username: 'tenders_user', password: '1', role: 'مسؤول الطرح والمواصفات', desc: 'طلبات الاحتياج، الطرح، كراسة الشروط', color: 'border-emerald-500 bg-emerald-50/50' },
-    { username: 'committee_user', password: '1', role: 'لجنة البت والتفريغ', desc: 'فض المظاريف، التقييم، محضر البت', color: 'border-amber-500 bg-amber-50/50' },
-    { username: 'finance_user', password: '1', role: 'المراجع المالي والإسناد', desc: 'شاشة الإسناد، إذن التوجيه، الدمغات', color: 'border-indigo-500 bg-indigo-50/50' },
-    { username: 'vendor_user', password: '1', role: 'مسؤول قيد الموردين', desc: 'سجل الموردين (66 مجموعة) وسجل الشطب', color: 'border-purple-500 bg-purple-50/50' },
-    { username: 'security_user', password: '1', role: 'المراجع الأمني والرقابي', desc: 'سجل نشاط العمليات (Audit Trail) والأرشيف', color: 'border-rose-500 bg-rose-50/50' }
+    { username: 'sa', password: '1', role: 'المشرف العام (Super Admin)', desc: 'كافة الصلاحيات والإدارة والأرشيف والرقابة', color: 'border-sky-600 bg-sky-50/40' },
+    { username: 'tenders_user', password: '1', role: 'مسؤول الطرح والمواصفات', desc: 'طلبات الاحتياج، الطرح، كراسة الشروط', color: 'border-emerald-600 bg-emerald-50/40' },
+    { username: 'committee_user', password: '1', role: 'لجنة البت والتفريغ', desc: 'فض المظاريف، التقييم، محضر البت', color: 'border-amber-600 bg-amber-50/40' },
+    { username: 'finance_user', password: '1', role: 'المراجع المالي والإسناد', desc: 'شاشة الإسناد، إذن التوجيه، الدمغات', color: 'border-slate-600 bg-slate-50' },
+    { username: 'vendor_user', password: '1', role: 'مسؤول قيد الموردين', desc: 'سجل الموردين (66 مجموعة) وسجل الشطب', color: 'border-sky-700 bg-slate-50' },
+    { username: 'security_user', password: '1', role: 'المراجع الأمني والرقابي', desc: 'سجل نشاط العمليات (Audit Trail) والأرشيف', color: 'border-rose-600 bg-rose-50/40' }
   ];
 
   const handleLoginSubmit = async (e) => {
@@ -56,22 +55,18 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col justify-center items-center p-4 relative overflow-hidden selection:bg-sky-500 selection:text-white">
-      
-      {/* Background Glows */}
-      <div className="absolute top-1/4 -right-20 w-96 h-96 bg-sky-600/20 rounded-full blur-3xl pointer-events-none"></div>
-      <div className="absolute bottom-1/4 -left-20 w-96 h-96 bg-cyan-600/20 rounded-full blur-3xl pointer-events-none"></div>
+    <div className="min-h-screen bg-slate-100 flex flex-col justify-center items-center p-4 selection:bg-sky-700 selection:text-white">
 
-      <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 gap-6 relative z-10">
+      <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 gap-6">
         
         {/* Left/Main Login Box */}
-        <div className="md:col-span-6 bg-white rounded-3xl p-8 shadow-2xl border border-slate-100 flex flex-col justify-between">
+        <div className="md:col-span-6 bg-white rounded-2xl p-8 shadow-sm border border-slate-200 flex flex-col justify-between">
           
           <div>
             {/* Logo & Header */}
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sky-600 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-sky-500/30">
-                <Building2 className="w-7 h-7" />
+            <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+              <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center text-white">
+                <Building2 className="w-6 h-6" />
               </div>
               <div>
                 <h1 className="font-extrabold text-slate-900 text-lg leading-tight">
@@ -92,7 +87,7 @@ export default function Login() {
 
             {error && (
               <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold rounded-xl flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-rose-600 animate-ping"></div>
+                <div className="w-2 h-2 rounded-full bg-rose-600"></div>
                 <span>{error}</span>
               </div>
             )}
@@ -132,7 +127,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-sky-600/25 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
+                className="w-full py-3 bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 {loading ? (
                   <span>جاري التحقق...</span>
@@ -157,13 +152,13 @@ export default function Login() {
         </div>
 
         {/* Right Side: Quick Role Switcher Cards */}
-        <div className="md:col-span-6 bg-slate-800/80 backdrop-blur-md rounded-3xl p-6 border border-slate-700/80 text-white flex flex-col justify-between">
+        <div className="md:col-span-6 bg-slate-900 rounded-2xl p-6 border border-slate-800 text-white flex flex-col justify-between">
           
           <div>
-            <div className="flex items-center justify-between border-b border-slate-700 pb-3 mb-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-sky-400" />
-                <h3 className="font-bold text-sm text-slate-200">حسابات الأدوار الجاهزة للاختبار السريع</h3>
+                <KeyRound className="w-4 h-4 text-sky-400" />
+                <h3 className="font-bold text-sm text-slate-100">حسابات الأدوار الجاهزة للاختبار</h3>
               </div>
               <span className="text-[10px] bg-slate-700 text-slate-300 px-2 py-0.5 rounded font-mono">
                 الباسورد: 1 للجميع

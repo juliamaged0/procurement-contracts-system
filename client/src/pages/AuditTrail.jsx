@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { 
   ShieldCheck, 
@@ -64,7 +64,7 @@ export default function AuditTrail() {
       return <span className="bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded font-bold text-[11px]">{action}</span>;
     }
     if (action.includes('إسناد') || action.includes('أمر')) {
-      return <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded font-bold text-[11px]">{action}</span>;
+      return <span className="bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded font-bold text-[11px]">{action}</span>;
     }
     return <span className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded font-bold text-[11px]">{action}</span>;
   };

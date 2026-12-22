@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -21,18 +21,18 @@ function WorkflowBar({ currentStep }) {
           <React.Fragment key={s.step}>
             <div className={`flex items-center gap-2 flex-1 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
               s.step < currentStep ? 'bg-slate-100 text-slate-500 border border-slate-200' :
-              s.step === currentStep ? 'bg-violet-600 text-white shadow-md shadow-violet-500/30' :
+              s.step === currentStep ? 'bg-sky-700 text-white shadow-md shadow-sky-600/30' :
               'bg-slate-50 text-slate-400 border border-slate-200'
             }`}>
               <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
                 s.step < currentStep ? 'bg-slate-300 text-slate-500' :
-                s.step === currentStep ? 'bg-white text-violet-600' :
+                s.step === currentStep ? 'bg-white text-sky-700' :
                 'bg-slate-200 text-slate-400'
               }`}>
                 {s.step < currentStep ? '✓' : s.step}
               </div>
               <span>{s.label}</span>
-              {s.step === currentStep && <div className="w-2 h-2 rounded-full bg-white/70 animate-pulse mr-auto" />}
+              {s.step === currentStep && <div className="w-2 h-2 rounded-full bg-white/70 mr-auto" />}
             </div>
             {idx < WORKFLOW_STEPS.length - 1 && <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />}
           </React.Fragment>
@@ -112,7 +112,7 @@ export default function AuthorityApproval() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-600 to-purple-500 flex items-center justify-center shadow-md">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-700 to-sky-600 flex items-center justify-center shadow-md">
             <ShieldCheck className="w-6 h-6 text-white" />
           </div>
           <div>
@@ -122,9 +122,9 @@ export default function AuthorityApproval() {
         </div>
         <div className="flex items-center gap-3">
           {pendingRequests.length > 0 && (
-            <div className="flex items-center gap-2 bg-violet-50 border border-violet-200 px-4 py-2 rounded-xl">
-              <Bell className="w-4 h-4 text-violet-600 animate-bounce" />
-              <span className="text-xs font-bold text-violet-800">{pendingRequests.length} طلب في انتظار الاعتماد</span>
+            <div className="flex items-center gap-2 bg-sky-50 border border-sky-200 px-4 py-2 rounded-xl">
+              <Bell className="w-4 h-4 text-sky-700 animate-bounce" />
+              <span className="text-xs font-bold text-slate-800">{pendingRequests.length} طلب في انتظار الاعتماد</span>
             </div>
           )}
           <button onClick={fetchPendingRequests} className="p-2 hover:bg-slate-100 rounded-xl text-slate-400 hover:text-slate-600 transition-colors"><RotateCcw className="w-4 h-4" /></button>
@@ -144,10 +144,10 @@ export default function AuthorityApproval() {
         <div className="col-span-1">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="p-4 border-b border-slate-100 bg-slate-50">
-              <h2 className="font-bold text-slate-700 text-sm flex items-center gap-2"><Bell className="w-4 h-4 text-violet-500" /> طلبات في انتظار الاعتماد</h2>
+              <h2 className="font-bold text-slate-700 text-sm flex items-center gap-2"><Bell className="w-4 h-4 text-sky-600" /> طلبات في انتظار الاعتماد</h2>
             </div>
             {loading ? (
-              <div className="p-8 text-center"><div className="w-6 h-6 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto"></div></div>
+              <div className="p-8 text-center"><div className="w-6 h-6 border-2 border-sky-600 border-t-transparent rounded-full animate-spin mx-auto"></div></div>
             ) : pendingRequests.length === 0 ? (
               <div className="p-8 text-center text-slate-400 text-xs">لا توجد طلبات في انتظار الاعتماد</div>
             ) : (
@@ -155,7 +155,7 @@ export default function AuthorityApproval() {
                 {pendingRequests.map(req => (
                   <button key={req.RequestId} type="button"
                     onClick={() => { setSelectedRequest(req); setDecision(null); setSuccess(''); setError(''); setRejectionReason(''); }}
-                    className={`w-full text-right p-4 hover:bg-slate-50 transition-colors ${selectedRequest?.RequestId === req.RequestId ? 'bg-violet-50 border-r-4 border-violet-500' : ''}`}>
+                    className={`w-full text-right p-4 hover:bg-slate-50 transition-colors ${selectedRequest?.RequestId === req.RequestId ? 'bg-sky-50 border-r-4 border-sky-600' : ''}`}>
                     <div className="font-bold text-slate-800 text-xs mb-1 truncate">{req.OperationName}</div>
                     <div className="text-[11px] text-slate-500 mb-1 truncate">{req.RequestingDepartment}</div>
                     {req.FinancialOperationNumber && (
@@ -269,7 +269,7 @@ export default function AuthorityApproval() {
               {/* Decision */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
                 <h3 className="font-bold text-slate-700 text-sm flex items-center gap-2 pb-2 border-b border-slate-100">
-                  <Stamp className="w-4 h-4 text-violet-500" /> قرار السلطة المختصة
+                  <Stamp className="w-4 h-4 text-sky-600" /> قرار السلطة المختصة
                 </h3>
 
                 <div className="grid grid-cols-2 gap-3">

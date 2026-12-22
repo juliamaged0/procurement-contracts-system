@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { 
   UserCog, 
@@ -67,9 +67,9 @@ export default function UserManagement() {
       case 'CommitteeMember':
         return <span className="bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-0.5 rounded-full text-xs font-bold">لجنة البت والتفريغ</span>;
       case 'FinancialAuditor':
-        return <span className="bg-indigo-100 text-indigo-800 border border-indigo-300 px-2.5 py-0.5 rounded-full text-xs font-bold">المراجع المالي والإسناد</span>;
+        return <span className="bg-sky-100 text-slate-800 border border-sky-300 px-2.5 py-0.5 rounded-full text-xs font-bold">المراجع المالي والإسناد</span>;
       case 'VendorManager':
-        return <span className="bg-purple-100 text-purple-800 border border-purple-300 px-2.5 py-0.5 rounded-full text-xs font-bold">مسؤول قيد الموردين</span>;
+        return <span className="bg-sky-100 text-slate-800 border border-sky-300 px-2.5 py-0.5 rounded-full text-xs font-bold">مسؤول قيد الموردين</span>;
       case 'Auditor':
         return <span className="bg-rose-100 text-rose-800 border border-rose-300 px-2.5 py-0.5 rounded-full text-xs font-bold">المراجع الأمني والرقابي</span>;
       default:

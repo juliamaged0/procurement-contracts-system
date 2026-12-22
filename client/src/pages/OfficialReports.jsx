@@ -1,22 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Printer, Pencil, FileText } from 'lucide-react';
+import { splitCurrency, formatDateAr } from '../utils/formatters';
 
-const splitCurrency = (num) => {
-  const val = Math.max(0, Number(num) || 0);
-  const pounds = Math.floor(val);
-  const piasters = Math.round((val - pounds) * 100);
-  return { pounds, piasters: String(piasters).padStart(2, '0') };
-};
-
-const fmtDate = (d) => {
-  if (!d) return '................';
-  try {
-    return new Date(d).toLocaleDateString('ar-EG');
-  } catch {
-    return String(d).slice(0, 10);
-  }
-};
+const fmtDate = (d) => formatDateAr(d, '................');
 
 export default function OfficialReports() {
   const [activeReport, setActiveReport] = useState('directive');

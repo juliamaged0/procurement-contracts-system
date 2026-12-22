@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { 
   FileSpreadsheet, 
@@ -124,7 +124,7 @@ export default function Dashboard() {
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
@@ -276,7 +276,7 @@ export default function Dashboard() {
                       <td className="p-3">
                         <div className="font-bold text-slate-800 text-sm">{req.OperationName}</div>
                         {req.FinancialOperationNumber && (
-                          <div className="text-[10px] font-mono text-indigo-600 font-bold">
+                          <div className="text-[10px] font-mono text-sky-700 font-bold">
                             رقم: {req.FinancialOperationNumber}
                           </div>
                         )}

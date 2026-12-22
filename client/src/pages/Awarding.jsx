@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { Printer, Pencil, CheckCircle2, FileCheck, Calculator } from 'lucide-react';
+import { normalizeOperationType, splitCurrency } from '../utils/formatters';
 
 const PAYMENT_METHODS = [
   'نقداً',
@@ -14,13 +15,6 @@ const isInitialConvertible = (method) => {
   if (!method) return false;
   const m = String(method);
   return m.includes('نقد') || m.includes('شيك') || m.includes('انستا') || m.includes('إنستا');
-};
-
-const splitCurrency = (num) => {
-  const val = Math.max(0, Number(num) || 0);
-  const pounds = Math.floor(val);
-  const piasters = Math.round((val - pounds) * 100);
-  return { pounds, piasters: String(piasters).padStart(2, '0') };
 };
 
 export default function Awarding() {
@@ -151,11 +145,7 @@ export default function Awarding() {
   };
 
   const selectedTender = tenders.find(t => String(t.TenderId) === String(selectedTenderId));
-  const rawOpVal = Array.isArray(selectedTender?.OperationType)
-    ? selectedTender.OperationType.find(Boolean)
-    : selectedTender?.OperationType;
-  const rawOpType = String(rawOpVal || 'توريدات').trim();
-  const opType = rawOpType.includes('توريدات') ? 'توريدات' : rawOpType.includes('تعاقدات') ? 'تعاقدات' : rawOpType;
+  const opType = normalizeOperationType(selectedTender?.OperationType);
   const isSupplies = opType === 'توريدات';
 
   const selectedWinner = submissions.find(s => String(s.SubmissionId) === String(winnerSubmissionId));

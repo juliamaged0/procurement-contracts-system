@@ -1,21 +1,18 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { 
+import {
   LayoutDashboard,
   ClipboardList,
-  DollarSign,
-  ShieldCheck as ShieldApproval,
-  FileSpreadsheet, 
-  FolderOpen, 
-  CheckCircle2, 
-  FileCheck, 
-  Users, 
-  Printer, 
-  Archive, 
-  ShieldCheck, 
-  UserCog, 
-  AlertOctagon,
+  FileSpreadsheet,
+  FolderOpen,
+  CheckCircle2,
+  FileCheck,
+  Users,
+  Printer,
+  Archive,
+  ShieldCheck,
+  UserCog,
   FolderArchive
 } from 'lucide-react';
 
@@ -46,10 +43,10 @@ export default function Sidebar() {
   };
 
   const navLinkClass = ({ isActive }) =>
-    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-xs transition-all duration-150 ${
+    `flex items-center gap-3 px-3.5 py-2.5 rounded-lg font-medium text-xs transition-colors duration-150 ${
       isActive
-        ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/30 font-semibold'
-        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+        ? 'bg-sky-700 text-white font-bold border-r-4 border-sky-300'
+        : 'text-slate-300 hover:text-white hover:bg-slate-800'
     }`;
 
   return (
@@ -82,8 +79,8 @@ export default function Sidebar() {
         {filterByRole(workflowItems).length > 0 && (
           <>
             <div className="pt-3 pb-1 px-1">
-              <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-indigo-400"></div>
+              <div className="text-[10px] font-bold text-slate-400 tracking-wide flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-sky-400"></div>
                 دورة الطلب والاعتماد
               </div>
             </div>
