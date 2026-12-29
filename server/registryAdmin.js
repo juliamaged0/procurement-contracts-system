@@ -26,18 +26,26 @@ module.exports = (app, query, auth) => {
   };
   const fail = (res, e) => res.status(500).json({ error: 'تعذر تنفيذ العملية على سجل الموردين. يرجى المراجعة مع الدعم الفني. ' + (e.message || '') });
 
-  app.put('/api/registry-admin/:kind/:id', auth, async (req, res) => {
+  const canManageRegistry = (req, res, next) => {
+    const role = req.user?.Role;
+    if (role === 'IT' || role === 'Admin' || role === 'VendorManager') return next();
+    return res.status(403).json({ error: 'ليس لديك صلاحية تعديل أو حذف عناصر سجل الموردين.' });
+  };
+
+  app.put('/api/registry-admin/:kind/:id', auth, canManageRegistry, async (req, res) => {
     try {
+      const idNum = parseInt(req.params.id, 10);
+      if (!idNum || isNaN(idNum)) return res.status(400).json({ error: 'معرف العنصر غير صالح.' });
       const t = await tables(); const k = KINDS[req.params.kind];
       if (!k || !t[k[0]]) return res.status(404).json({ error: 'العنصر المطلوب غير موجود في السجل.' });
       const [tbl, idCol, map] = [t[k[0]], k[1], k[2]];
-      const sets = [], p = { id: req.params.id };
+      const sets = [], p = { id: idNum };
       for (const [key, col] of Object.entries(map)) {
         if (req.body[key] !== undefined && t.cols[tbl].has(col)) { sets.push(`${col} = @${key}`); p[key] = req.body[key] || null; }
       }
       if (!sets.length) return res.json({ success: true });
       let oldName;
-      if (map.name === 'CompanyName') [{ CompanyName: oldName } = {}] = await query(`SELECT CompanyName FROM ${tbl} WHERE ${idCol} = @id`, { id: req.params.id });
+      if (map.name === 'CompanyName') [{ CompanyName: oldName } = {}] = await query(`SELECT CompanyName FROM ${tbl} WHERE ${idCol} = @id`, { id: idNum });
       await query(`UPDATE ${tbl} SET ${sets.join(', ')} WHERE ${idCol} = @id`, p);
       if (oldName && req.body.name && oldName !== req.body.name)
         await query('UPDATE Vendors SET CompanyName = @n WHERE CompanyName = @o AND IsDeleted = 0', { n: req.body.name, o: oldName });
@@ -45,9 +53,11 @@ module.exports = (app, query, auth) => {
     } catch (e) { fail(res, e); }
   });
 
-  app.delete('/api/registry-admin/:kind/:id', auth, async (req, res) => {
+  app.delete('/api/registry-admin/:kind/:id', auth, canManageRegistry, async (req, res) => {
     try {
-      const t = await tables(); const { kind, id } = req.params; const p = { id };
+      const idNum = parseInt(req.params.id, 10);
+      if (!idNum || isNaN(idNum)) return res.status(400).json({ error: 'معرف العنصر غير صالح.' });
+      const t = await tables(); const { kind } = req.params; const p = { id: idNum };
       const party = (tbl, idCol, where) => query(`SELECT CompanyName FROM ${tbl} WHERE ${where}`, p);
       const names = [];
       if (kind === 'vendor') names.push(...await party(t.vendor, 'VendorId', 'VendorId = @id'));

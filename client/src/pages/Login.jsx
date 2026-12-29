@@ -4,12 +4,15 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Lock,
   User,
-  ShieldCheck,
-  Building2,
-  ArrowRight,
-  KeyRound,
-  CheckCircle2
+  Landmark,
+  ChevronDown,
+  ChevronUp,
+  Check
 } from 'lucide-react';
+import {
+  CURRENT_FISCAL_YEAR_DISPLAY,
+  CURRENT_FISCAL_YEAR_SHORT
+} from '../utils/fiscalYear';
 
 export default function Login() {
   const { login } = useAuth();
@@ -22,15 +25,16 @@ export default function Login() {
   const [password, setPassword] = useState('1');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showAccounts, setShowAccounts] = useState(false);
 
-  // Predefined role accounts for quick switching
   const demoAccounts = [
-    { username: 'sa', password: '1', role: 'المشرف العام (Super Admin)', desc: 'كافة الصلاحيات والإدارة والأرشيف والرقابة', color: 'border-sky-600 bg-sky-50/40' },
-    { username: 'tenders_user', password: '1', role: 'مسؤول الطرح والمواصفات', desc: 'طلبات الاحتياج، الطرح، كراسة الشروط', color: 'border-emerald-600 bg-emerald-50/40' },
-    { username: 'committee_user', password: '1', role: 'لجنة البت والتفريغ', desc: 'فض المظاريف، التقييم، محضر البت', color: 'border-amber-600 bg-amber-50/40' },
-    { username: 'finance_user', password: '1', role: 'المراجع المالي والإسناد', desc: 'شاشة الإسناد، إذن التوجيه، الدمغات', color: 'border-slate-600 bg-slate-50' },
-    { username: 'vendor_user', password: '1', role: 'مسؤول قيد الموردين', desc: 'سجل الموردين (66 مجموعة) وسجل الشطب', color: 'border-sky-700 bg-slate-50' },
-    { username: 'security_user', password: '1', role: 'المراجع الأمني والرقابي', desc: 'سجل نشاط العمليات (Audit Trail) والأرشيف', color: 'border-rose-600 bg-rose-50/40' }
+    { username: 'it_user', password: '1', role: 'مسؤول تقنية المعلومات (IT)' },
+    { username: 'sa', password: '1', role: 'المشرف العام' },
+    { username: 'tenders_user', password: '1', role: 'مسؤول الطرح والمواصفات' },
+    { username: 'committee_user', password: '1', role: 'لجنة البت والتفريغ' },
+    { username: 'finance_user', password: '1', role: 'المراجع المالي والإسناد' },
+    { username: 'vendor_user', password: '1', role: 'مسؤول قيد الموردين' },
+    { username: 'security_user', password: '1', role: 'المراجع الأمني والرقابي' }
   ];
 
   const handleLoginSubmit = async (e) => {
@@ -55,161 +59,129 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col justify-center items-center p-4 selection:bg-sky-700 selection:text-white">
-
-      <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 gap-6">
-        
-        {/* Left/Main Login Box */}
-        <div className="md:col-span-6 bg-white rounded-2xl p-8 shadow-sm border border-slate-200 flex flex-col justify-between">
-          
+    <div className="min-h-screen bg-[#f4f5f7] flex flex-col justify-center items-center p-4 selection:bg-[#0f2942] selection:text-white">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-lg overflow-hidden">
+        {/* Institutional Header Bar */}
+        <div className="bg-[#0f2942] text-white px-6 py-5 flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+            <Landmark className="w-5 h-5 text-white" />
+          </div>
           <div>
-            {/* Logo & Header */}
-            <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
-              <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center text-white">
-                <Building2 className="w-6 h-6" />
-              </div>
-              <div>
-                <h1 className="font-extrabold text-slate-900 text-lg leading-tight">
-                  شركة الصرف الصحي بالإسكندرية
-                </h1>
-                <p className="text-xs text-sky-700 font-bold">
-                  الإدارة العامة للعقود والمشتريات
-                </p>
+            <h1 className="font-bold text-[15px] leading-snug">
+              شركة الصرف الصحي بالإسكندرية
+            </h1>
+            <p className="text-xs text-slate-300 mt-0.5">
+              نظام الدورة المستندية للعقود والمشتريات
+            </p>
+          </div>
+        </div>
+
+        {/* Form Body */}
+        <div className="p-6">
+          <div className="mb-5">
+            <h2 className="text-base font-bold text-slate-900">تسجيل الدخول</h2>
+            <p className="text-xs text-slate-500 mt-1">
+              يرجى إدخال اسم المستخدم وكلمة المرور للمتابعة.
+            </p>
+          </div>
+
+          {error && (
+            <div className="mb-4 px-3 py-2.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium rounded-md">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleLoginSubmit} className="space-y-4 text-right">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                اسم المستخدم
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="أدخل اسم المستخدم"
+                  autoComplete="username"
+                  className="w-full pr-9 pl-3 py-2 bg-white border border-slate-300 rounded-md text-sm text-slate-900 focus:border-[#0f2942] outline-none transition-colors"
+                />
               </div>
             </div>
 
-            <div className="mb-6">
-              <h2 className="text-xl font-bold text-slate-800 mb-1">تسجيل الدخول للنظام</h2>
-              <p className="text-xs text-slate-500">
-                أدخل بيانات حسابك أو اختر من الحسابات التجريبية بالجانب
-              </p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                كلمة المرور
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="أدخل كلمة المرور"
+                  autoComplete="current-password"
+                  className="w-full pr-9 pl-3 py-2 bg-white border border-slate-300 rounded-md text-sm text-slate-900 focus:border-[#0f2942] outline-none transition-colors"
+                />
+              </div>
             </div>
 
-            {error && (
-              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold rounded-xl flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-rose-600"></div>
-                <span>{error}</span>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-2.5 bg-[#0f2942] hover:bg-[#173b5c] disabled:opacity-60 text-white font-semibold text-sm rounded-md transition-colors"
+            >
+              {loading ? 'جاري التحقق...' : 'دخول إلى النظام'}
+            </button>
+          </form>
+
+          {/* Compact Collapsible Test Accounts */}
+          <div className="mt-5 pt-4 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={() => setShowAccounts(prev => !prev)}
+              className="w-full flex items-center justify-between text-xs text-slate-500 hover:text-slate-800 font-medium transition-colors"
+            >
+              <span>حسابات الاختبار التجريبية</span>
+              {showAccounts ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+
+            {showAccounts && (
+              <div className="mt-2.5 border border-slate-200 rounded-md divide-y divide-slate-100 overflow-hidden">
+                {demoAccounts.map((acc) => {
+                  const isSelected = username === acc.username;
+                  return (
+                    <button
+                      key={acc.username}
+                      type="button"
+                      onClick={() => handleSelectAccount(acc)}
+                      className={`w-full px-3 py-2 text-right flex items-center justify-between text-xs transition-colors ${
+                        isSelected
+                          ? 'bg-slate-100 text-[#0f2942] font-semibold'
+                          : 'bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{acc.role}</span>
+                      <span className="flex items-center gap-1.5 font-mono text-[11px] text-slate-500">
+                        {acc.username}
+                        {isSelected && <Check className="w-3.5 h-3.5 text-[#0f2942]" />}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
-
-            {/* Form */}
-            <form onSubmit={handleLoginSubmit} className="space-y-4 text-right">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">اسم المستخدم (Username)</label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
-                  <input
-                    type="text"
-                    required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="مثال: sa"
-                    className="w-full pr-10 pl-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-sky-500 outline-none transition-all"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">كلمة المرور (Password)</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="كلمة المرور"
-                    className="w-full pr-10 pl-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-sky-500 outline-none transition-all"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  <span>جاري التحقق...</span>
-                ) : (
-                  <>
-                    <span>تسجيل الدخول</span>
-                    <ArrowRight className="w-4 h-4 rotate-180" />
-                  </>
-                )}
-              </button>
-            </form>
           </div>
-
-          <div className="pt-6 mt-6 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-            <span className="flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>نظام الدورة المستندية للعقود والمشتريات</span>
-            </span>
-            <span className="font-mono font-bold text-slate-400">v2.0</span>
-          </div>
-
         </div>
 
-        {/* Right Side: Quick Role Switcher Cards */}
-        <div className="md:col-span-6 bg-slate-900 rounded-2xl p-6 border border-slate-800 text-white flex flex-col justify-between">
-          
-          <div>
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-sky-400" />
-                <h3 className="font-bold text-sm text-slate-100">حسابات الأدوار الجاهزة للاختبار</h3>
-              </div>
-              <span className="text-[10px] bg-slate-700 text-slate-300 px-2 py-0.5 rounded font-mono">
-                الباسورد: 1 للجميع
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-400 mb-3">
-              اضغط على أي حساب أدناه لتسجيل الدخول به وتجربة الصلاحيات الخاصة به:
-            </p>
-
-            <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-              {demoAccounts.map((acc) => {
-                const isSelected = username === acc.username;
-                return (
-                  <button
-                    key={acc.username}
-                    type="button"
-                    onClick={() => handleSelectAccount(acc)}
-                    className={`w-full text-right p-3 rounded-2xl border transition-all flex items-start justify-between ${
-                      isSelected
-                        ? 'bg-slate-700 border-sky-400 shadow-md'
-                        : 'bg-slate-800/50 border-slate-700/50 hover:bg-slate-700/40'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-white">{acc.role}</span>
-                        <span className="text-[10px] font-mono bg-slate-900 text-sky-300 px-1.5 py-0.5 rounded border border-slate-700">
-                          {acc.username}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 mt-1 leading-snug">{acc.desc}</p>
-                    </div>
-
-                    {isSelected && (
-                      <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="text-[11px] text-slate-400 text-center pt-3 border-t border-slate-700/60 mt-3">
-            العام المالي: 2025/2026 — شركة الصرف الصحي بمحافظة الإسكندرية
-          </div>
-
+        {/* Footer */}
+        <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+          <span>العام المالي {CURRENT_FISCAL_YEAR_SHORT} ({CURRENT_FISCAL_YEAR_DISPLAY})</span>
+          <span className="font-mono">v2.0</span>
         </div>
-
       </div>
-
     </div>
   );
 }

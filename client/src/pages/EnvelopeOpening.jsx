@@ -11,7 +11,7 @@ const day = (d) => (d ? String(d).split('T')[0] : '');
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const opName = (t) => t?.OperationName || t?.TenderName || '—';
 const two = (t) => ['مظروفين', 'مظروفيين'].includes(t?.SubmittalType);
-const box = 'bg-white rounded-2xl border border-slate-200 p-4 space-y-3';
+const box = 'bg-white rounded-lg border border-slate-200 p-4 space-y-3';
 const inp = 'w-full bg-white px-2 py-1.5 border border-slate-300 rounded-lg read-only:bg-slate-100';
 const td = 'border border-slate-300 p-2';
 
@@ -287,7 +287,7 @@ export default function EnvelopeOpening() {
             {cards.map((c, i) => {
               const on = bid && bid.name === c.name;
               return (
-                <div key={c.key} onClick={() => !on && select(makeBid(c.sub, c.name))} className={`cursor-pointer border-2 rounded-2xl p-4 flex items-center gap-4 ${on ? 'border-blue-900 shadow-lg shadow-blue-900/30 bg-blue-50/40' : 'border-slate-300'}`}>
+                <div key={c.key} onClick={() => !on && select(makeBid(c.sub, c.name))} className={`cursor-pointer border-2 rounded-lg p-4 flex items-center gap-4 ${on ? 'border-blue-900 shadow-lg shadow-blue-900/30 bg-blue-50/40' : 'border-slate-300'}`}>
                   <div className="text-center font-extrabold text-lg"><div className="border-b-2 border-slate-700 px-2">{i + 1}</div><div>{cards.length}</div></div>
                   <div className="flex-1 font-bold text-sm">{c.name}</div>
                   <button type="button" onClick={(e) => { e.stopPropagation(); if (!on) setBid(makeBid(c.sub, c.name)); setOpened(true); }} className="bg-slate-800 text-white rounded-lg px-3 py-1.5 font-bold">فض المظروف</button>
@@ -396,8 +396,8 @@ export default function EnvelopeOpening() {
 
       {/* Official Opening Minutes Modal (محضر فتح المظاريف الرسمي) */}
       {showMinutesModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-4xl w-full p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto" dir="rtl">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg max-w-4xl w-full p-8 shadow-lg space-y-6 max-h-[90vh] overflow-y-auto" dir="rtl">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
                 <Printer className="w-5 h-5 text-sky-600" />

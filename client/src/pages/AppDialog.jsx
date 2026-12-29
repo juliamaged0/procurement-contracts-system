@@ -26,8 +26,8 @@ export function DialogHost() {
   const { Icon, tone } = STYLE[d.type] || STYLE.info;
   const close = (v) => { d.resolve(v); setD(null); };
   return (
-    <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" dir="rtl">
-      <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl text-center space-y-4">
+    <div className="fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-4" dir="rtl">
+      <div className="bg-white rounded-lg w-full max-w-sm p-6 shadow-lg text-center space-y-4">
         <div className={`w-12 h-12 rounded-full mx-auto flex items-center justify-center ${tone}`}><Icon className="w-6 h-6" /></div>
         <h3 className="font-extrabold text-slate-800">{d.title}</h3>
         <p className="text-sm text-slate-600 leading-relaxed">{d.message}</p>

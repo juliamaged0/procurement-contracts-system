@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   Landmark,
@@ -128,7 +128,7 @@ export default function AccountingGuarantees() {
         awardedAmount: tender?.AwardedAmount || 0
       });
       alert(res.data.message +
-        (res.data.difference > 0 ? `\n⚠️ فرق تأمين واجب السداد: ${formatMoney(res.data.difference)}` : ''));
+        (res.data.difference > 0 ? `\nتنبيه - فرق تأمين واجب السداد: ${formatMoney(res.data.difference)}` : ''));
       setMode('overview');
       fetchBidData(selectedTenderId);
       fetchTransactions(selectedTenderId);
@@ -182,7 +182,7 @@ export default function AccountingGuarantees() {
       </div>
 
       {/* ── Tender Selector ── */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5 space-y-4">
         <label className="block text-xs font-bold text-slate-700 mb-1">اختيار العملية التي تم ترسيتها</label>
         <select
           value={selectedTenderId}
@@ -206,7 +206,7 @@ export default function AccountingGuarantees() {
           {/* ── Summary Cards ── */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {/* Winner */}
-            <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 rounded-2xl border border-emerald-200 p-4">
+            <div className="bg-emerald-50 rounded-lg border border-emerald-200 p-4">
               <div className="flex items-center gap-2 text-emerald-700 text-xs font-bold mb-2">
                 <Trophy className="w-4 h-4" /> الفائز
               </div>
@@ -214,7 +214,7 @@ export default function AccountingGuarantees() {
               <div className="text-xs text-emerald-600 font-mono mt-1">{formatMoney(selectedTender.AwardedAmount)}</div>
             </div>
             {/* Bids Count */}
-            <div className="bg-gradient-to-br from-sky-50 to-sky-100 rounded-2xl border border-sky-200 p-4">
+            <div className="bg-slate-50 rounded-lg border border-sky-200 p-4">
               <div className="flex items-center gap-2 text-sky-700 text-xs font-bold mb-2">
                 <Users className="w-4 h-4" /> عدد العطاءات
               </div>
@@ -222,7 +222,7 @@ export default function AccountingGuarantees() {
               <div className="text-xs text-sky-600 mt-1">{losersAvailable.length} في انتظار رد التأمين</div>
             </div>
             {/* Total Refunded */}
-            <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-2xl border border-amber-200 p-4">
+            <div className="bg-amber-50 rounded-lg border border-amber-200 p-4">
               <div className="flex items-center gap-2 text-amber-700 text-xs font-bold mb-2">
                 <Banknote className="w-4 h-4" /> إجمالي المردود
               </div>
@@ -230,7 +230,7 @@ export default function AccountingGuarantees() {
               <div className="text-xs text-amber-600 mt-1">{allTransactions.filter(t => t.TransactionType?.includes('رد')).length} عملية</div>
             </div>
             {/* Final Guarantee */}
-            <div className="bg-gradient-to-br from-sky-50 to-sky-100 rounded-2xl border border-sky-200 p-4">
+            <div className="bg-slate-50 rounded-lg border border-sky-200 p-4">
               <div className="flex items-center gap-2 text-sky-800 text-xs font-bold mb-2">
                 <ShieldCheck className="w-4 h-4" /> التأمين النهائي
               </div>
@@ -285,7 +285,7 @@ export default function AccountingGuarantees() {
               MODE: REFUND LOSERS
           ═══════════════════════════════════ */}
           {mode === 'refund-losers' && (
-            <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-6 space-y-5">
+            <div className="bg-white rounded-lg border border-amber-200 shadow-sm p-6 space-y-5">
               <h3 className="font-bold text-amber-800 text-base flex items-center gap-2 border-b border-amber-100 pb-3">
                 <ArrowDownRight className="w-5 h-5" />
                 رد التأمين الابتدائي للموردين المرفوضين
@@ -394,7 +394,7 @@ export default function AccountingGuarantees() {
                       <button
                         onClick={handleRefundLosers}
                         disabled={processing}
-                        className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-xl font-bold text-sm shadow-lg disabled:opacity-50 transition-all active:scale-95"
+                        className="flex items-center gap-2 px-6 py-3 bg-amber-700 hover:bg-amber-800 text-white rounded-md font-semibold text-sm disabled:opacity-50 transition-all active:scale-95"
                       >
                         {processing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Banknote className="w-4 h-4" />}
                         {processing ? 'جاري المعالجة...' : 'تنفيذ رد التأمين وإنشاء القيود'}
@@ -410,7 +410,7 @@ export default function AccountingGuarantees() {
               MODE: CONVERT WINNER
           ═══════════════════════════════════ */}
           {mode === 'convert-winner' && winnerBid && (
-            <div className="bg-white rounded-2xl border border-emerald-200 shadow-sm p-6 space-y-5">
+            <div className="bg-white rounded-lg border border-emerald-200 shadow-sm p-6 space-y-5">
               <h3 className="font-bold text-emerald-800 text-base flex items-center gap-2 border-b border-emerald-100 pb-3">
                 <ArrowRightLeft className="w-5 h-5" />
                 تحويل التأمين الابتدائي للفائز إلى تأمين نهائي
@@ -492,7 +492,7 @@ export default function AccountingGuarantees() {
                 <button
                   onClick={handleConvertWinner}
                   disabled={processing}
-                  className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-bold text-sm shadow-lg disabled:opacity-50 transition-all active:scale-95"
+                  className="flex items-center gap-2 px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md font-semibold text-sm disabled:opacity-50 transition-all active:scale-95"
                 >
                   {processing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                   {processing ? 'جاري المعالجة...' : 'تأكيد التحويل لتأمين نهائي ورد التأمين للخاسرين'}
@@ -505,7 +505,7 @@ export default function AccountingGuarantees() {
               MODE: JOURNAL ENTRIES
           ═══════════════════════════════════ */}
           {mode === 'journal' && (
-            <div className="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-lg border border-sky-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-sky-100 flex items-center justify-between">
                 <h3 className="font-bold text-sky-800 text-sm flex items-center gap-2">
                   <FileText className="w-4 h-4" />
@@ -573,7 +573,7 @@ export default function AccountingGuarantees() {
               ALWAYS: Bids Overview
           ═══════════════════════════════════ */}
           {mode === 'overview' && (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                   <Users className="w-4 h-4 text-sky-600" />
@@ -645,7 +645,7 @@ export default function AccountingGuarantees() {
               Transaction History
           ═══════════════════════════════════ */}
           {allTransactions.length > 0 && mode === 'overview' && (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                   <Landmark className="w-4 h-4 text-amber-600" />

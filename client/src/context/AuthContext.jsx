@@ -24,7 +24,13 @@ export function AuthProvider({ children }) {
     }
   });
 
-  const [token, setToken] = useState(() => localStorage.getItem('procurement_token') || null);
+  const [token, setToken] = useState(() => {
+    const saved = localStorage.getItem('procurement_token') || null;
+    if (saved) {
+      axios.defaults.headers.common['Authorization'] = `Bearer ${saved}`;
+    }
+    return saved;
+  });
   const [loading, setLoading] = useState(true);
 
   // Set Axios Auth Header
@@ -37,6 +43,24 @@ export function AuthProvider({ children }) {
       localStorage.removeItem('procurement_token');
     }
   }, [token]);
+
+  // Global 401 handler: automatically clear expired/invalid session
+  useEffect(() => {
+    const interceptor = axios.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        const isLoginCall = error?.config?.url?.includes('/api/auth/login');
+        if (error?.response?.status === 401 && !isLoginCall) {
+          setUser(null);
+          setToken(null);
+          localStorage.removeItem('procurement_user');
+          localStorage.removeItem('procurement_token');
+        }
+        return Promise.reject(error);
+      }
+    );
+    return () => axios.interceptors.response.eject(interceptor);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -53,6 +77,11 @@ export function AuthProvider({ children }) {
       const { token: receivedToken, user: receivedUser } = res.data;
       setToken(receivedToken);
       setUser(receivedUser);
+      try {
+        sessionStorage.setItem('procurement_welcome_pending', '1');
+      } catch (e) {
+        // ignore storage errors
+      }
       return { success: true, user: receivedUser };
     } catch (err) {
       return {
@@ -70,12 +99,15 @@ export function AuthProvider({ children }) {
   };
 
   /**
-   * Check if the current user has permission to access a specific role/section
-   * Admin always has access.
+   * Check if the current user has permission to access a specific role/section.
+   * IT has access to EVERYTHING (including Archive & Audit Trail).
+   * Admin (المشرف العام) has access to everything EXCEPT strictly IT-only screens.
    */
   const hasPermission = (...allowedRoles) => {
     if (!user) return false;
-    if (user.role === 'Admin') return true;
+    if (user.role === 'IT') return true;
+    const isItOnly = allowedRoles.length === 1 && allowedRoles[0] === 'IT';
+    if (user.role === 'Admin' && !isItOnly) return true;
     return allowedRoles.includes(user.role);
   };
 

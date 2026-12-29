@@ -1,3 +1,4 @@
+import { CURRENT_FISCAL_YEAR } from '../utils/fiscalYear';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Printer, FileText, Pencil } from 'lucide-react';
@@ -206,7 +207,7 @@ export default function EvaluationReports({
             {selectedTender && reportType !== 'ops_summary' && (
               <>
                 <div>رقم العملية: {selectedTender.TenderNumber}</div>
-                <div>العام المالي: {selectedTender.FiscalYear || '2025/2026'}</div>
+                <div>العام المالي: {selectedTender.FiscalYear || CURRENT_FISCAL_YEAR}</div>
               </>
             )}
             <div>تاريخ الطباعة: {todayStr}</div>
@@ -365,7 +366,7 @@ export default function EvaluationReports({
             </h3>
             <div className="grid grid-cols-3 gap-3 text-xs border border-slate-300 p-3 bg-slate-50">
               <div><strong>اسم العملية:</strong> {selectedTender.OperationName || selectedTender.TenderName}</div>
-              <div><strong>العام المالي:</strong> <span className="font-mono">{selectedTender.FiscalYear || '2025/2026'}</span></div>
+              <div><strong>العام المالي:</strong> <span className="font-mono">{selectedTender.FiscalYear || CURRENT_FISCAL_YEAR}</span></div>
               <div><strong>تاريخ جلسة فض المظاريف:</strong> {formatDate(selectedTender.EnvelopeOpeningDate)}</div>
             </div>
 

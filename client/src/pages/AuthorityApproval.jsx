@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -15,7 +15,7 @@ const WORKFLOW_STEPS = [
 
 function WorkflowBar({ currentStep }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
       <div className="flex items-center gap-2">
         {WORKFLOW_STEPS.map((s, idx) => (
           <React.Fragment key={s.step}>
@@ -24,7 +24,7 @@ function WorkflowBar({ currentStep }) {
               s.step === currentStep ? 'bg-sky-700 text-white shadow-md shadow-sky-600/30' :
               'bg-slate-50 text-slate-400 border border-slate-200'
             }`}>
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
+              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                 s.step < currentStep ? 'bg-slate-300 text-slate-500' :
                 s.step === currentStep ? 'bg-white text-sky-700' :
                 'bg-slate-200 text-slate-400'
@@ -112,7 +112,7 @@ export default function AuthorityApproval() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-700 to-sky-600 flex items-center justify-center shadow-md">
+          <div className="w-11 h-11 rounded-xl bg-[#0f2942] flex items-center justify-center shadow-md">
             <ShieldCheck className="w-6 h-6 text-white" />
           </div>
           <div>
@@ -142,7 +142,7 @@ export default function AuthorityApproval() {
       <div className="grid grid-cols-3 gap-5">
         {/* Left: Pending list */}
         <div className="col-span-1">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
             <div className="p-4 border-b border-slate-100 bg-slate-50">
               <h2 className="font-bold text-slate-700 text-sm flex items-center gap-2"><Bell className="w-4 h-4 text-sky-600" /> طلبات في انتظار الاعتماد</h2>
             </div>
@@ -178,14 +178,14 @@ export default function AuthorityApproval() {
         {/* Right: Details + Decision */}
         <div className="col-span-2">
           {!selectedRequest ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-12 text-center">
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-12 text-center">
               <Stamp className="w-10 h-10 text-slate-300 mx-auto mb-3" />
               <p className="text-slate-400 text-sm">اختر طلباً لاتخاذ قرار الموافقة أو الرفض</p>
             </div>
           ) : (
             <div className="space-y-4">
               {/* Full details - read only */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5 space-y-4">
                 <h3 className="font-bold text-slate-700 text-sm flex items-center gap-2 pb-2 border-b border-slate-100">
                   <Eye className="w-4 h-4 text-slate-500" /> تفاصيل الطلب والبيانات المالية (للاطلاع فقط)
                 </h3>
@@ -260,14 +260,14 @@ export default function AuthorityApproval() {
                 {/* Authority banner */}
                 <div className={`p-4 rounded-xl border-2 ${authorityBg(selectedRequest.ApprovalAuthority)}`}>
                   <div className="text-xs font-bold text-slate-600 mb-1">السلطة المختصة بالاعتماد</div>
-                  <div className={`text-lg font-black ${authorityText(selectedRequest.ApprovalAuthority)}`}>
+                  <div className={`text-lg font-bold ${authorityText(selectedRequest.ApprovalAuthority)}`}>
                     {selectedRequest.ApprovalAuthority || 'غير محدد'}
                   </div>
                 </div>
               </div>
 
               {/* Decision */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5 space-y-4">
                 <h3 className="font-bold text-slate-700 text-sm flex items-center gap-2 pb-2 border-b border-slate-100">
                   <Stamp className="w-4 h-4 text-sky-600" /> قرار السلطة المختصة
                 </h3>

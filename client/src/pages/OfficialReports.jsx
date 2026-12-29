@@ -1,3 +1,4 @@
+import { CURRENT_FISCAL_YEAR } from '../utils/fiscalYear';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Printer, Pencil, FileText } from 'lucide-react';
@@ -112,7 +113,7 @@ export default function OfficialReports() {
     <div className="space-y-6" dir="rtl">
       {/* Header (exact Tenders.jsx style, short clean title) */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
-        <h2 className="text-xl font-black text-slate-800 flex items-center gap-2">
+        <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
           <FileText className="w-6 h-6 text-sky-600" />
           <span>التقارير والنماذج</span>
         </h2>
@@ -142,7 +143,7 @@ export default function OfficialReports() {
       </div>
 
       {/* Controls Card */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden no-print">
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden no-print">
         <div className="p-5 border-b border-slate-100 bg-slate-50/70 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-3 flex-1">
             <label className="text-xs font-bold text-slate-700 shrink-0">العملية:</label>
@@ -160,7 +161,7 @@ export default function OfficialReports() {
           </div>
           {reportData && (
             <span className="text-xs bg-sky-100 text-sky-800 px-3 py-1 rounded-xl font-bold font-mono">
-              {reportData.OperationType} — {reportData.FiscalYear || '2025/2026'}
+              {reportData.OperationType} — {reportData.FiscalYear || CURRENT_FISCAL_YEAR}
             </span>
           )}
         </div>
@@ -288,7 +289,7 @@ export default function OfficialReports() {
       <div
         contentEditable={isEditingSheet}
         suppressContentEditableWarning={true}
-        className={`bg-white rounded-3xl border shadow-sm p-8 max-w-4xl mx-auto min-h-[700px] text-slate-900 print:shadow-none print:border-none print:p-0 print:rounded-none outline-none ${
+        className={`bg-white rounded-lg border shadow-sm p-8 max-w-4xl mx-auto min-h-[700px] text-slate-900 print:shadow-none print:border-none print:p-0 print:rounded-none outline-none ${
           isEditingSheet ? 'border-amber-400 ring-2 ring-amber-200' : 'border-slate-300'
         }`}
       >
@@ -308,7 +309,7 @@ export default function OfficialReports() {
               </div>
               <div className="text-left space-y-0.5 font-mono">
                 <div>التاريخ: {reportDate}</div>
-                <div>العام المالي: {reportData?.FiscalYear || '2025/2026'}</div>
+                <div>العام المالي: {reportData?.FiscalYear || CURRENT_FISCAL_YEAR}</div>
                 <div>رقم العملية: {reportData?.TenderNumber || '................'}</div>
               </div>
             </div>
@@ -358,7 +359,7 @@ export default function OfficialReports() {
                           تحويل تأمين ابتدائي إلى تأمين نهائي للمورد / <strong>{reportData?.WinnerCompanyName || '....................'}</strong>
                         </div>
                         <div className="mt-1">
-                          وذلك لعملية ({reportData?.TenderMethod || '................'}) رقم ({reportData?.TenderNumber || '................'}) لسنة {reportData?.FiscalYear || '2025/2026'} — {reportData?.OperationName || '....................'}
+                          وذلك لعملية ({reportData?.TenderMethod || '................'}) رقم ({reportData?.TenderNumber || '................'}) لسنة {reportData?.FiscalYear || CURRENT_FISCAL_YEAR} — {reportData?.OperationName || '....................'}
                         </div>
                         <div className="mt-1">
                           بموجب القسيمة رقم (<strong className="font-mono">{receiptOrCheckNo}</strong>) بقيمة إجمالية قدرها (<strong className="font-mono">{(initAmount > 0 ? initAmount : finalGuarantee).toLocaleString()} ج.م</strong>) بتاريخ (<strong className="font-mono">{receiptOrCheckDate}</strong>)

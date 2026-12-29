@@ -1,25 +1,39 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SettingsProvider } from './context/SettingsContext';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
-
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import NeedsRequest from './pages/NeedsRequest';
-import FinancialReview from './pages/FinancialReview';
-import AuthorityApproval from './pages/AuthorityApproval';
-import Tenders from './pages/Tenders';
-import EnvelopeOpening from './pages/EnvelopeOpening';
-import Evaluation from './pages/Evaluation';
-import Awarding from './pages/Awarding';
-import VendorRegistry from './pages/VendorRegistry';
-import OfficialReports from './pages/OfficialReports';
-import Archive from './pages/Archive';
-import AuditTrail from './pages/AuditTrail';
-import UserManagement from './pages/UserManagement';
-import SubFileDistribution from './pages/SubFileDistribution';
+import ErrorBoundary from './components/ErrorBoundary';
+import GlobalSearchableSelect from './components/GlobalSearchableSelect';
 import { ShieldAlert } from 'lucide-react';
+
+// Lazy-loaded pages for faster initial load (Code Splitting)
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Settings = lazy(() => import('./pages/Settings'));
+const NeedsRequest = lazy(() => import('./pages/NeedsRequest'));
+const Tenders = lazy(() => import('./pages/Tenders'));
+const EnvelopeOpening = lazy(() => import('./pages/EnvelopeOpening'));
+const Evaluation = lazy(() => import('./pages/Evaluation'));
+const Awarding = lazy(() => import('./pages/Awarding'));
+const VendorRegistry = lazy(() => import('./pages/VendorRegistry'));
+const OfficialReports = lazy(() => import('./pages/OfficialReports'));
+const Archive = lazy(() => import('./pages/Archive'));
+const AuditTrail = lazy(() => import('./pages/AuditTrail'));
+const UserManagement = lazy(() => import('./pages/UserManagement'));
+const SubFileDistribution = lazy(() => import('./pages/SubFileDistribution'));
+
+function PageFallback() {
+  return (
+    <div className="min-h-[240px] flex items-center justify-center text-slate-500">
+      <div className="text-center space-y-2">
+        <div className="w-6 h-6 border-2 border-[#0f2942] border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <p className="text-xs">جاري تحميل الصفحة...</p>
+      </div>
+    </div>
+  );
+}
 
 // Protected Route Component
 function ProtectedRoute({ children, allowedRoles }) {
@@ -28,10 +42,10 @@ function ProtectedRoute({ children, allowedRoles }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
-        <div className="text-center space-y-2">
-          <div className="w-8 h-8 border-4 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-          <p className="text-xs text-slate-400">جاري التحقق من الجلسة والصلاحيات...</p>
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f5f7] text-slate-700">
+        <div className="text-center space-y-2.5">
+          <div className="w-7 h-7 border-2 border-[#0f2942] border-t-transparent rounded-full animate-spin mx-auto"></div>
+          <p className="text-xs text-slate-500 font-medium">جاري التحقق من الجلسة والصلاحيات...</p>
         </div>
       </div>
     );
@@ -41,16 +55,26 @@ function ProtectedRoute({ children, allowedRoles }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Check role permission
-  if (allowedRoles && allowedRoles.length > 0 && user.role !== 'Admin' && !allowedRoles.includes(user.role)) {
+  // Check role permission: IT has unrestricted access; Admin has everything except strictly IT-only routes
+  const isItOnly = allowedRoles && allowedRoles.length === 1 && allowedRoles[0] === 'IT';
+  const isAllowed =
+    !allowedRoles ||
+    allowedRoles.length === 0 ||
+    user.role === 'IT' ||
+    (user.role === 'Admin' && !isItOnly) ||
+    allowedRoles.includes(user.role);
+
+  if (!isAllowed) {
     return (
-      <div className="p-12 text-center space-y-4 bg-white rounded-2xl border border-rose-200 shadow-sm max-w-lg mx-auto mt-12">
-        <div className="w-16 h-16 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto">
-          <ShieldAlert className="w-8 h-8" />
+      <div className="p-10 text-center space-y-3 bg-white rounded-lg border border-slate-200 max-w-lg mx-auto mt-12">
+        <div className="w-12 h-12 bg-rose-50 text-rose-700 border border-rose-200 rounded-md flex items-center justify-center mx-auto">
+          <ShieldAlert className="w-6 h-6" />
         </div>
-        <h3 className="text-lg font-bold text-slate-800">عفواً! ليس لديك صلاحية الوصول لهذه الشاشة</h3>
+        <h3 className="text-base font-bold text-slate-900">ليس لديك صلاحية الوصول لهذه الشاشة</h3>
         <p className="text-xs text-slate-500 leading-relaxed">
-          حسابك الحالي مسجل بدور ({user.role}) وهو غير مصرح له بفتح هذه الصفحة. يرجى مراجعة مسؤول النظام.
+          {isItOnly
+            ? 'هذه الشاشة مخصصة لقسم تقنية المعلومات (IT) فقط.'
+            : 'حسابك الحالي غير مصرح له بفتح هذه الصفحة. يرجى مراجعة مسؤول النظام.'}
         </p>
       </div>
     );
@@ -61,13 +85,22 @@ function ProtectedRoute({ children, allowedRoles }) {
 
 // App Layout with Sidebar and Navbar
 function MainLayout({ children }) {
+  const location = useLocation();
+  const [sidebarOpen, setSidebarOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col selection:bg-sky-500 selection:text-white">
-      <Navbar />
-      <div className="flex flex-1">
-        <Sidebar />
-        <main className="flex-1 p-6 md:p-8 max-w-7xl mx-auto w-full overflow-y-auto">
-          {children}
+    <div className="min-h-screen bg-[#f4f5f7] flex flex-col selection:bg-[#0f2942] selection:text-white">
+      <Navbar onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
+      <div className="flex flex-1 relative">
+        <Sidebar mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <main className="flex-1 min-w-0 p-4 sm:p-5 md:p-6 max-w-[1440px] mx-auto w-full overflow-y-auto">
+          <div key={location.pathname} className="page-enter">
+            {children}
+          </div>
         </main>
       </div>
     </div>
@@ -76,8 +109,12 @@ function MainLayout({ children }) {
 
 export default function App() {
   return (
+    <ErrorBoundary>
+    <SettingsProvider>
     <AuthProvider>
+      <GlobalSearchableSelect />
       <Router>
+        <Suspense fallback={<PageFallback />}>
         <Routes>
           {/* Public Login Route */}
           <Route path="/login" element={<Login />} />
@@ -197,7 +234,7 @@ export default function App() {
           <Route
             path="/archive"
             element={
-              <ProtectedRoute allowedRoles={['Auditor']}>
+              <ProtectedRoute allowedRoles={['IT']}>
                 <MainLayout>
                   <Archive />
                 </MainLayout>
@@ -208,7 +245,7 @@ export default function App() {
           <Route
             path="/audit-trail"
             element={
-              <ProtectedRoute allowedRoles={['Auditor']}>
+              <ProtectedRoute allowedRoles={['IT']}>
                 <MainLayout>
                   <AuditTrail />
                 </MainLayout>
@@ -219,9 +256,20 @@ export default function App() {
           <Route
             path="/users"
             element={
-              <ProtectedRoute allowedRoles={['Admin']}>
+              <ProtectedRoute allowedRoles={['Admin', 'IT']}>
                 <MainLayout>
                   <UserManagement />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <MainLayout>
+                  <Settings />
                 </MainLayout>
               </ProtectedRoute>
             }
@@ -230,7 +278,10 @@ export default function App() {
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </Router>
     </AuthProvider>
+    </SettingsProvider>
+    </ErrorBoundary>
   );
 }

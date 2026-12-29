@@ -18,6 +18,10 @@ module.exports = (app, query, auth) => {
   // يربط مورد سجل الموردين بجدول Vendors بالاسم (ينشئه لو مش موجود) ويحدّث حسابه
   app.post('/api/party-link', auth, async (req, res) => {
     try {
+      const role = req.user?.Role;
+      if (!['IT', 'Admin', 'VendorManager', 'CommitteeMember', 'FinancialAuditor'].includes(role)) {
+        return res.status(403).json({ error: 'ليس لديك صلاحية ربط أو تعديل حسابات الموردين' });
+      }
       const { companyName, vendorType, balance } = req.body;
       const find = () => query('SELECT VendorId, AccountBalance FROM Vendors WHERE CompanyName = @n AND IsDeleted = 0', { n: companyName });
       let [v] = await find();

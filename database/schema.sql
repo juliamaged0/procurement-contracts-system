@@ -59,7 +59,7 @@ CREATE TABLE Users (
     Username NVARCHAR(50) NOT NULL UNIQUE,
     PasswordHash NVARCHAR(255) NOT NULL,
     FullName NVARCHAR(100) NOT NULL,
-    Role NVARCHAR(50) NOT NULL CHECK (Role IN ('Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor')),
+    Role NVARCHAR(50) NOT NULL CHECK (Role IN ('IT', 'Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor')),
     Department NVARCHAR(150) DEFAULT N'الإدارة العامة للعقود والمشتريات',
     CreatedAt DATETIME DEFAULT GETDATE(),
     IsActive BIT DEFAULT 1

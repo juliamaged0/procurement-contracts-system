@@ -6,6 +6,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { connectDb, query } = require('./config/db');
 const { 
   calculateTenderBookletPrice, 
@@ -17,15 +18,106 @@ const {
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'procurement_super_secret_key_2026';
+const JWT_SECRET = process.env.JWT_SECRET || crypto.createHash('sha256').update(process.cwd() + '_procurement_2026').digest('hex');
 
-// Middleware
-app.use(helmet({ contentSecurityPolicy: false }));
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-app.use('/api/registry', require('./config/registryRoutes'));   
+// Security Middleware
+app.disable('x-powered-by');
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: 'same-site' }
+}));
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+app.use(cors({
+  origin: (origin, cb) => {
+    if (!origin) return cb(null, true);
+    if (allowedOrigins.length > 0) {
+      return allowedOrigins.includes(origin) ? cb(null, true) : cb(new Error('Not allowed by CORS'));
+    }
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+      return cb(null, true);
+    }
+    return cb(new Error('Origin not allowed by CORS'));
+  },
+  credentials: true
+}));
+app.use(express.json({ limit: '20mb' }));
+app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+
+// Safe base64 upload helper (prevents arbitrary extensions & path traversal)
+const ALLOWED_UPLOAD_EXTS = new Set(['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg']);
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+function saveSafeBase64Upload(subDir, prefix, originalFileName, fileData) {
+  const safeSubDir = String(subDir).replace(/[^a-zA-Z0-9_-]/g, '');
+  const safePrefix = String(prefix).replace(/[^a-zA-Z0-9_-]/g, '');
+  const rawExt = path.extname(String(originalFileName || 'document.pdf')).toLowerCase();
+  if (!ALLOWED_UPLOAD_EXTS.has(rawExt)) {
+    throw new Error(`نوع الملف غير مسموح به (${rawExt || 'غير معروف'}). المسموح: PDF, Word, Excel, JPG, PNG`);
+  }
+  let base64Content = String(fileData || '');
+  if (base64Content.includes(';base64,')) {
+    base64Content = base64Content.split(';base64,')[1];
+  }
+  const buffer = Buffer.from(base64Content, 'base64');
+  if (!buffer || buffer.length === 0) {
+    throw new Error('محتوى الملف فارغ أو غير صالح');
+  }
+  if (buffer.length > MAX_UPLOAD_BYTES) {
+    throw new Error('حجم الملف يتجاوز الحد الأقصى المسموح به (15 ميجابايت)');
+  }
+  const uploadsDir = path.join(__dirname, 'uploads', safeSubDir);
+  if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+  const uniqueName = `${safePrefix}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${rawExt}`;
+  const targetPath = path.join(uploadsDir, uniqueName);
+  fs.writeFileSync(targetPath, buffer);
+  return {
+    uniqueName,
+    publicUrl: `/uploads/${safeSubDir}/${uniqueName}`,
+    size: buffer.length,
+    originalName: path.basename(String(originalFileName || uniqueName))
+  };
+}
+
+function resolveSafeUploadPath(relPath) {
+  const uploadsRoot = path.resolve(__dirname, 'uploads');
+  const cleaned = String(relPath || '').replace(/^\/+/, '');
+  const resolved = path.resolve(__dirname, cleaned);
+  if (!resolved.startsWith(uploadsRoot + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
+// Login brute-force rate limiter (sliding 15-minute window)
+const loginAttempts = new Map();
+function loginRateLimiter(req, res, next) {
+  const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1';
+  const username = String(req.body?.username || '').trim().toLowerCase();
+  const key = `${ip}:${username}`;
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const entry = loginAttempts.get(key);
+  if (entry && now - entry.firstAt < windowMs && entry.count >= 10) {
+    return res.status(429).json({
+      error: 'تم تجاوز الحد المسموح لمحاولات تسجيل الدخول. يرجى المحاولة بعد 15 دقيقة.'
+    });
+  }
+  res.on('finish', () => {
+    if (res.statusCode === 401) {
+      const cur = loginAttempts.get(key);
+      if (!cur || now - cur.firstAt >= windowMs) {
+        loginAttempts.set(key, { count: 1, firstAt: now });
+      } else {
+        cur.count += 1;
+      }
+    } else if (res.statusCode === 200) {
+      loginAttempts.delete(key);
+    }
+  });
+  next();
+}
 
 const { sanitizeMojibake } = require('./scripts/fix_mojibake');
 // Global response sanitizer: automatically decodes any mojibake in outgoing JSON
@@ -36,6 +128,13 @@ app.use((req, res, next) => {
   };
   next();
 });
+
+// Helper: Egyptian Fiscal Year (starts July 1 -> July 1, 2026 to June 30, 2027 is FY 2027 / "2026/2027")
+function getCurrentFiscalYear(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const startYear = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1;
+  return `${startYear}/${startYear + 1}`;
+}
 
 // Helper: Audit Logger
 async function logAudit(req, action, entityName, entityId, details) {
@@ -61,22 +160,20 @@ async function logAudit(req, action, entityName, entityId, details) {
   }
 }
 
-// Authentication Middleware
+// Authentication Middleware (strict JWT verification)
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
-  
+
   if (!token) {
-    req.user = { UserId: 1, Username: 'sa', Role: 'Admin', FullName: 'المشرف العام (Super Admin)' };
-    return next();
+    return res.status(401).json({ error: 'غير مصرح لك بالوصول — يرجى تسجيل الدخول أولاً' });
   }
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      req.user = { UserId: 1, Username: 'sa', Role: 'Admin', FullName: 'المشرف العام (Super Admin)' };
-    } else {
-      req.user = user;
+    if (err || !user) {
+      return res.status(401).json({ error: 'انتهت صلاحية الجلسة أو رمز الدخول غير صالح — يرجى تسجيل الدخول مجدداً' });
     }
+    req.user = user;
     next();
   });
 };
@@ -86,21 +183,37 @@ const requireRoles = (...roles) => {
     if (!req.user) {
       return res.status(401).json({ error: 'غير مصرح لك بالوصول - يجب تسجيل الدخول' });
     }
-    if (req.user.Role === 'Admin') return next();
+    // IT has unrestricted access to everything in the system
+    if (req.user.Role === 'IT') return next();
+    // Admin (المشرف العام) has access to everything EXCEPT strictly IT-only routes
+    const isItOnlyRoute = roles.length === 1 && roles[0] === 'IT';
+    if (req.user.Role === 'Admin' && !isItOnlyRoute) return next();
     if (!roles.includes(req.user.Role)) {
       return res.status(403).json({ 
-        error: `عفواً! ليس لديك صلاحية للقيام بهذا الإجراء. الصلاحيات المطلوبة: [${roles.join(', ')}]` 
+        error: isItOnlyRoute
+          ? 'هذه الشاشة مخصصة لقسم تقنية المعلومات (IT) فقط.'
+          : `ليس لديك صلاحية للقيام بهذا الإجراء. الصلاحيات المطلوبة: [${roles.join(', ')}]`
       });
     }
     next();
   };
 };
 
+// Protect /uploads and /api/registry after authenticateToken is defined
+app.use('/uploads', authenticateToken, express.static(path.join(__dirname, 'uploads'), {
+  dotfiles: 'deny',
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'attachment');
+  }
+}));
+app.use('/api/registry', authenticateToken, require('./config/registryRoutes'));
+
 // ============================================================================
 // 1. AUTHENTICATION & USERS
 // ============================================================================
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
   try {
     const { username, password } = req.body;
     if (!username || !password) {
@@ -145,6 +258,39 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
   res.json({ user: req.user });
 });
 
+// Change own password (available to every authenticated user)
+app.put('/api/auth/change-password', authenticateToken, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'برجاء إدخال كلمة المرور الحالية والجديدة' });
+    }
+    if (String(newPassword).length < 4) {
+      return res.status(400).json({ error: 'يجب أن تكون كلمة المرور الجديدة 4 أحرف على الأقل' });
+    }
+
+    const userId = req.user.UserId || req.user.userId;
+    const rows = await query('SELECT UserId, Username, FullName, PasswordHash FROM Users WHERE UserId = @userId AND IsActive = 1', { userId });
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'المستخدم غير موجود' });
+    }
+
+    const dbUser = rows[0];
+    const isMatch = await bcrypt.compare(String(currentPassword), dbUser.PasswordHash);
+    if (!isMatch) {
+      return res.status(400).json({ error: 'كلمة المرور الحالية غير صحيحة' });
+    }
+
+    const newHash = await bcrypt.hash(String(newPassword), 10);
+    await query('UPDATE Users SET PasswordHash = @newHash WHERE UserId = @userId', { newHash, userId });
+    await logAudit(req, 'تغيير كلمة المرور', 'المستخدمين', userId, `قام المستخدم ${dbUser.Username} بتغيير كلمة المرور الخاصة به`);
+
+    res.json({ success: true, message: 'تم تغيير كلمة المرور بنجاح' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/users', authenticateToken, requireRoles('Admin'), async (req, res) => {
   try {
     const users = await query('SELECT UserId, Username, FullName, Role, Department, CreatedAt, IsActive FROM Users ORDER BY UserId ASC');
@@ -156,10 +302,29 @@ app.get('/api/users', authenticateToken, requireRoles('Admin'), async (req, res)
 
 app.post('/api/users', authenticateToken, requireRoles('Admin'), async (req, res) => {
   try {
-    const { username, password, fullName, role, department } = req.body;
-    const existing = await query('SELECT UserId FROM Users WHERE Username = @username', { username });
+    const username = String(req.body?.username || '').trim();
+    const password = String(req.body?.password || '').trim();
+    const fullName = String(req.body?.fullName || '').trim();
+    const role = String(req.body?.role || '').trim();
+    const department = String(req.body?.department || 'الإدارة العامة للعقود والمشتريات').trim();
+
+    const VALID_ROLES = ['IT', 'Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'];
+    if (!username || username.length < 2) {
+      return res.status(400).json({ error: 'اسم المستخدم مطلوب ويجب أن يكون حرفين على الأقل' });
+    }
+    if (!fullName) {
+      return res.status(400).json({ error: 'الاسم الكامل مطلوب' });
+    }
+    if (!VALID_ROLES.includes(role)) {
+      return res.status(400).json({ error: 'الدور الوظيفي المحدد غير صالح' });
+    }
+    if (password && password.length < 4) {
+      return res.status(400).json({ error: 'يجب أن تكون كلمة المرور 4 أحرف على الأقل' });
+    }
+
+    const existing = await query('SELECT UserId FROM Users WHERE LOWER(LTRIM(RTRIM(Username))) = LOWER(@username)', { username });
     if (existing && existing.length > 0) {
-      return res.status(400).json({ error: 'اسم المستخدم مسجل مسبقاً' });
+      return res.status(409).json({ error: 'اسم المستخدم مسجل مسبقاً — لا يمكن تكراره' });
     }
 
     const passwordHash = await bcrypt.hash(password || '1', 10);
@@ -167,7 +332,7 @@ app.post('/api/users', authenticateToken, requireRoles('Admin'), async (req, res
       INSERT INTO Users (Username, PasswordHash, FullName, Role, Department, IsActive)
       VALUES (@username, @passwordHash, @fullName, @role, @department, 1)
     `, {
-      username, passwordHash, fullName, role, department: department || 'الإدارة العامة للعقود والمشتريات'
+      username, passwordHash, fullName, role, department
     });
 
     const newUserId = result.lastID;
@@ -178,31 +343,175 @@ app.post('/api/users', authenticateToken, requireRoles('Admin'), async (req, res
   }
 });
 
+// Admin / IT: edit user profile, role, and active status
+app.put('/api/users/:id', authenticateToken, requireRoles('Admin', 'IT'), async (req, res) => {
+  try {
+    const targetId = parseInt(req.params.id, 10);
+    if (!targetId || isNaN(targetId)) {
+      return res.status(400).json({ error: 'معرف المستخدم غير صالح' });
+    }
+
+    const existing = await query('SELECT * FROM Users WHERE UserId = @targetId', { targetId });
+    if (!existing || existing.length === 0) {
+      return res.status(404).json({ error: 'المستخدم غير موجود' });
+    }
+    const target = existing[0];
+
+    // Prevent non-IT from editing or promoting to IT
+    const VALID_ROLES = ['IT', 'Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'];
+    const fullName = req.body?.fullName !== undefined ? String(req.body.fullName).trim() : target.FullName;
+    const role = req.body?.role !== undefined ? String(req.body.role).trim() : target.Role;
+    const department = req.body?.department !== undefined ? String(req.body.department).trim() : target.Department;
+    const isActive = req.body?.isActive !== undefined ? (req.body.isActive ? 1 : 0) : (target.IsActive ? 1 : 0);
+
+    if (!fullName) {
+      return res.status(400).json({ error: 'الاسم الكامل مطلوب' });
+    }
+    if (!VALID_ROLES.includes(role)) {
+      return res.status(400).json({ error: 'الدور الوظيفي المحدد غير صالح' });
+    }
+    if (req.user.Role !== 'IT' && (target.Role === 'IT' || role === 'IT')) {
+      return res.status(403).json({ error: 'تعديل أو تعيين حسابات IT مسموح لقسم IT فقط' });
+    }
+    const currentUserId = req.user.UserId || req.user.userId;
+    if (targetId === currentUserId && isActive === 0) {
+      return res.status(400).json({ error: 'لا يمكنك تعطيل حسابك الحالي أثناء تسجيل الدخول' });
+    }
+
+    await query(`
+      UPDATE Users
+      SET FullName = @fullName, Role = @role, Department = @department, IsActive = @isActive
+      WHERE UserId = @targetId
+    `, { fullName, role, department, isActive, targetId });
+
+    await logAudit(
+      req,
+      'تعديل بيانات مستخدم',
+      'المستخدمين',
+      targetId,
+      `تحديث حساب ${target.Username}: الاسم=${fullName}، الدور=${role}، الحالة=${isActive ? 'نشط' : 'معطل'}`
+    );
+
+    res.json({ success: true, message: 'تم تحديث بيانات المستخدم بنجاح' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin / IT: reset/change password for a user (non-IT cannot reset IT password)
+app.put('/api/users/:id/password', authenticateToken, requireRoles('Admin', 'IT'), async (req, res) => {
+  try {
+    const targetId = parseInt(req.params.id, 10);
+    const { newPassword } = req.body || {};
+    if (!targetId || isNaN(targetId)) {
+      return res.status(400).json({ error: 'معرف المستخدم غير صالح' });
+    }
+    if (!newPassword || String(newPassword).length < 4) {
+      return res.status(400).json({ error: 'يجب أن تكون كلمة المرور الجديدة 4 أحرف على الأقل' });
+    }
+
+    const existing = await query('SELECT UserId, Username, FullName, Role FROM Users WHERE UserId = @targetId', { targetId });
+    if (!existing || existing.length === 0) {
+      return res.status(404).json({ error: 'المستخدم غير موجود' });
+    }
+    if (req.user.Role !== 'IT' && existing[0].Role === 'IT') {
+      return res.status(403).json({ error: 'تغيير كلمة مرور حسابات IT مسموح لقسم IT فقط' });
+    }
+
+    const newHash = await bcrypt.hash(String(newPassword), 10);
+    await query('UPDATE Users SET PasswordHash = @newHash WHERE UserId = @targetId', { newHash, targetId });
+    await logAudit(req, 'إعادة تعيين كلمة مرور', 'المستخدمين', targetId, `قام ${req.user.Username} بإعادة تعيين كلمة المرور للمستخدم ${existing[0].Username}`);
+
+    res.json({ success: true, message: `تم تحديث كلمة مرور (${existing[0].FullName}) بنجاح` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ============================================================================
-// 2. AUDIT TRAIL & ARCHIVE
+// 2. AUDIT TRAIL & ARCHIVE (IT Only)
 // ============================================================================
 
-app.get('/api/audit-logs', authenticateToken, async (req, res) => {
+app.get('/api/audit-logs', authenticateToken, requireRoles('IT'), async (req, res) => {
   try {
-    const logs = await query('SELECT * FROM AuditLogs ORDER BY LogId DESC LIMIT 200');
+    const { user, action } = req.query;
+    let sqlQuery = 'SELECT TOP 300 * FROM AuditLogs WHERE 1=1';
+    const params = {};
+    if (user) {
+      sqlQuery += ' AND Username = @user';
+      params.user = user;
+    }
+    if (action) {
+      sqlQuery += ' AND Action LIKE @action';
+      params.action = `%${action}%`;
+    }
+    sqlQuery += ' ORDER BY LogId DESC';
+    const logs = await query(sqlQuery, params);
     res.json(logs);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get('/api/archive', authenticateToken, async (req, res) => {
+app.get('/api/archive', authenticateToken, requireRoles('IT'), async (req, res) => {
   try {
-    const { entityType } = req.query;
-    let sqlQuery = 'SELECT * FROM ArchivedItems WHERE IsRestored = 0';
-    let params = {};
-    if (entityType) {
+    const { entityType, status } = req.query;
+    let sqlQuery = 'SELECT * FROM ArchivedItems WHERE 1=1';
+    const params = {};
+    if (entityType && entityType !== 'ALL') {
       sqlQuery += ' AND EntityType = @entityType';
       params.entityType = entityType;
+    }
+    if (status === 'ARCHIVED') {
+      sqlQuery += ' AND IsRestored = 0';
+    } else if (status === 'RESTORED') {
+      sqlQuery += ' AND IsRestored = 1';
     }
     sqlQuery += ' ORDER BY ArchiveId DESC';
     const archives = await query(sqlQuery, params);
     res.json(archives);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/archive/restore', authenticateToken, requireRoles('IT'), async (req, res) => {
+  try {
+    const archiveId = parseInt(req.body?.archiveId, 10);
+    if (!archiveId || isNaN(archiveId)) {
+      return res.status(400).json({ error: 'معرف السجل المؤرشف غير صالح' });
+    }
+
+    const rows = await query('SELECT * FROM ArchivedItems WHERE ArchiveId = @archiveId', { archiveId });
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'العنصر غير موجود في الأرشيف' });
+    }
+
+    const item = rows[0];
+    if (item.IsRestored) {
+      return res.status(400).json({ error: 'تم استرجاع هذا العنصر مسبقاً' });
+    }
+
+    const entityId = parseInt(item.EntityId, 10);
+    const restoredBy = req.user?.FullName || req.user?.Username || 'IT';
+
+    if (item.EntityType === 'NeedsRequest' || item.EntityType === 'طلب احتياج') {
+      await query("UPDATE NeedsRequests SET IsDeleted = 0, Status = CASE WHEN Status = N'مؤرشف' THEN N'نشط' ELSE Status END WHERE RequestId = @entityId", { entityId });
+    } else if (item.EntityType === 'Tender' || item.EntityType === 'عملية مطروحة') {
+      await query("UPDATE Tenders SET IsDeleted = 0 WHERE TenderId = @entityId", { entityId });
+    } else if (item.EntityType === 'Vendor' || item.EntityType === 'مورد') {
+      await query("UPDATE Vendors SET IsDeleted = 0 WHERE VendorId = @entityId", { entityId });
+    }
+
+    await query(`
+      UPDATE ArchivedItems
+      SET IsRestored = 1, RestoredBy = @restoredBy, RestoredAt = GETDATE()
+      WHERE ArchiveId = @archiveId
+    `, { restoredBy, archiveId });
+
+    await logAudit(req, 'استرجاع من الأرشيف', item.EntityType, entityId, `تم استرجاع (${item.EntityName}) من الأرشيف بواسطة ${restoredBy}`);
+
+    res.json({ success: true, message: `تم استرجاع (${item.EntityName}) بنجاح وإعادته للنظام` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -285,20 +594,33 @@ app.post('/api/vendors', authenticateToken, requireRoles('Admin', 'VendorManager
       categoryGroup, constructionGrade, constructionBranch, isRegistered, hasPreviousWorks
     } = req.body;
 
-    if (!companyName || !taxCardNo) {
+    const cleanCompanyName = String(companyName || '').trim();
+    const cleanTaxCardNo = String(taxCardNo || '').trim();
+    const cleanCR = commercialRegisterNo ? String(commercialRegisterNo).trim() : null;
+    const cleanEmail = email ? String(email).trim() : null;
+
+    if (!cleanCompanyName || !cleanTaxCardNo) {
       return res.status(400).json({ error: 'اسم الشركة ورقم البطاقة الضريبية حقول إجبارية' });
     }
-
-    // Unique Constraints Check
-    const existingTax = await query('SELECT VendorId FROM Vendors WHERE TaxCardNo = @taxCardNo AND IsDeleted = 0', { taxCardNo });
-    if (existingTax && existingTax.length > 0) {
-      return res.status(400).json({ error: `عفواً! رقم البطاقة الضريبية (${taxCardNo}) مسجل مسبقاً لشركة أخرى في النظام (قيد فريد يمنع التكرار)` });
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'صيغة البريد الإلكتروني غير صحيحة' });
     }
 
-    if (commercialRegisterNo) {
-      const existingCR = await query('SELECT VendorId FROM Vendors WHERE CommercialRegisterNo = @commercialRegisterNo AND IsDeleted = 0', { commercialRegisterNo });
+    // Unique Constraints Check (CompanyName, TaxCardNo, CommercialRegisterNo)
+    const existingName = await query('SELECT VendorId FROM Vendors WHERE LOWER(LTRIM(RTRIM(CompanyName))) = LOWER(@cleanCompanyName) AND IsDeleted = 0', { cleanCompanyName });
+    if (existingName && existingName.length > 0) {
+      return res.status(409).json({ error: `اسم الشركة (${cleanCompanyName}) مسجل مسبقاً في النظام — لا يمكن تكراره.` });
+    }
+
+    const existingTax = await query('SELECT VendorId FROM Vendors WHERE LTRIM(RTRIM(TaxCardNo)) = @cleanTaxCardNo AND IsDeleted = 0', { cleanTaxCardNo });
+    if (existingTax && existingTax.length > 0) {
+      return res.status(409).json({ error: `رقم البطاقة الضريبية (${cleanTaxCardNo}) مسجل مسبقاً لشركة أخرى في النظام.` });
+    }
+
+    if (cleanCR) {
+      const existingCR = await query('SELECT VendorId FROM Vendors WHERE LTRIM(RTRIM(CommercialRegisterNo)) = @cleanCR AND IsDeleted = 0', { cleanCR });
       if (existingCR && existingCR.length > 0) {
-        return res.status(400).json({ error: `عفواً! رقم السجل التجاري (${commercialRegisterNo}) مسجل مسبقاً لشركة أخرى في النظام (قيد فريد يمنع التكرار)` });
+        return res.status(409).json({ error: `رقم السجل التجاري (${cleanCR}) مسجل مسبقاً لشركة أخرى في النظام.` });
       }
     }
 
@@ -438,6 +760,32 @@ app.post('/api/needs-requests', authenticateToken, requireRoles('Admin', 'Tender
       approvalAuthorityDate, submittalType, warehouseBalance, constructionBranch, requiredGrade
     } = req.body;
 
+    const cleanOpName = String(operationName || '').trim();
+    const cleanDept = String(requestingDepartment || '').trim();
+    const cleanFy = fiscalYear || getCurrentFiscalYear();
+
+    if (!cleanOpName || !operationType || !cleanDept) {
+      return res.status(400).json({ error: 'اسم العملية ونوعها والجهة الطالبة حقول إجبارية' });
+    }
+    if (estimatedValue !== undefined && estimatedValue !== null && estimatedValue !== '' && Number(estimatedValue) < 0) {
+      return res.status(400).json({ error: 'القيمة التقديرية لا يمكن أن تكون بالسالب' });
+    }
+
+    const dupNeed = await query(
+      `SELECT RequestId FROM NeedsRequests
+       WHERE LOWER(LTRIM(RTRIM(OperationName))) = LOWER(@cleanOpName)
+         AND FiscalYear = @cleanFy
+         AND IsDeleted = 0
+         AND ISNULL(WorkflowStatus, N'') <> N'مرفوض'
+         AND ISNULL(AuthorityApprovalStatus, N'') <> N'مرفوض'`,
+      { cleanOpName, cleanFy }
+    );
+    if (dupNeed && dupNeed.length > 0) {
+      return res.status(409).json({
+        error: `يوجد طلب احتياج مسجل بنفس الاسم (${cleanOpName}) في العام المالي (${cleanFy}) — لا يمكن تكراره.`
+      });
+    }
+
     const result = await query(`
       INSERT INTO NeedsRequests (
         OperationName, OperationType, EstimatedValue, RequestingDepartment, BudgetHoldReference, ExecutionDuration,
@@ -452,7 +800,7 @@ app.post('/api/needs-requests', authenticateToken, requireRoles('Admin', 'Tender
       operationName, operationType, estimatedValue, requestingDepartment, 
       budgetHoldReference: budgetHoldReference || null,
       executionDuration: executionDuration || null,
-      fiscalYear: fiscalYear || '2025/2026', reservationType: reservationType || 'موازنة الشركة', 
+      fiscalYear: fiscalYear || getCurrentFiscalYear(), reservationType: reservationType || 'موازنة الشركة', 
       initialReservation: initialReservation || estimatedValue,
       approvalAuthorityDate: approvalAuthorityDate || null, submittalType: submittalType || 'مظروفيين',
       warehouseBalance: warehouseBalance || 'لا يوجد رصيد بالمخازن', constructionBranch: constructionBranch || null, 
@@ -651,7 +999,7 @@ app.post('/api/tenders', authenticateToken, requireRoles('Admin', 'TenderOfficer
     const requestData = requestId ? await query('SELECT * FROM NeedsRequests WHERE RequestId = @requestId', { requestId }) : [];
     let reqObj = null;
     let opType = operationType || 'توريدات';
-    let fYear = fiscalYear || '2025/2026';
+    let fYear = fiscalYear || getCurrentFiscalYear();
     let finalBudgetRef = budgetHoldReference;
 
     if (requestData && requestData.length > 0) {
@@ -659,12 +1007,40 @@ app.post('/api/tenders', authenticateToken, requireRoles('Admin', 'TenderOfficer
       // Guard: Block rejected needs requests from ever being tendered
       if (reqObj.WorkflowStatus === 'مرفوض' || reqObj.AuthorityApprovalStatus === 'مرفوض') {
         return res.status(400).json({ 
-          error: 'عفواً! هذا الطلب مرفوض من قِبل السلطة المختصة ولا يمكن طرحه. يجب على الإدارة الطالبة تقديم طلب احتياج جديد من البداية.' 
+          error: 'هذا الطلب مرفوض من قِبل السلطة المختصة ولا يمكن طرحه. يجب تقديم طلب احتياج جديد.' 
+        });
+      }
+      // Guard: Block tendering the SAME NeedsRequest twice
+      const alreadyTendered = await query(
+        'SELECT TenderId, TenderNumber FROM Tenders WHERE RequestId = @requestId AND IsDeleted = 0',
+        { requestId: parseInt(requestId, 10) }
+      );
+      if (alreadyTendered && alreadyTendered.length > 0) {
+        return res.status(409).json({
+          error: `تم طرح طلب الاحتياج رقم (${requestId}) مسبقاً كعملية رقم (${alreadyTendered[0].TenderNumber || alreadyTendered[0].TenderId}) — لا يمكن طرح نفس الطلب مرتين.`
         });
       }
       opType = operationType || reqObj.OperationType || 'توريدات';
-      fYear = fiscalYear || reqObj.FiscalYear || '2025/2026';
+      fYear = fiscalYear || reqObj.FiscalYear || getCurrentFiscalYear();
       finalBudgetRef = finalBudgetRef || reqObj.BudgetHoldReference || 'موازنة الشركة';
+    } else if (tenderName || operationName) {
+      const checkName = String(tenderName || operationName).trim();
+      const dupTender = await query(
+        'SELECT TenderId FROM Tenders WHERE LOWER(LTRIM(RTRIM(TenderName))) = LOWER(@checkName) AND FiscalYear = @fYear AND IsDeleted = 0',
+        { checkName, fYear }
+      );
+      if (dupTender && dupTender.length > 0) {
+        return res.status(409).json({
+          error: `توجد عملية مطروحة بنفس الاسم (${checkName}) في العام المالي (${fYear}) — لا يمكن تكرارها.`
+        });
+      }
+    }
+
+    if (estimatedValue !== undefined && estimatedValue !== null && estimatedValue !== '' && Number(estimatedValue) < 0) {
+      return res.status(400).json({ error: 'القيمة التقديرية لا يمكن أن تكون بالسالب' });
+    }
+    if (baseBookletPrice !== undefined && baseBookletPrice !== null && baseBookletPrice !== '' && Number(baseBookletPrice) < 0) {
+      return res.status(400).json({ error: 'قيمة كراسة الشروط لا يمكن أن تكون بالسالب' });
     }
 
     const isSupply = opType === 'توريدات';
@@ -721,28 +1097,13 @@ app.post('/api/tenders', authenticateToken, requireRoles('Admin', 'TenderOfficer
 
     if (bookletFile && bookletFile.fileData) {
       try {
-        const uploadsDir = path.join(__dirname, 'uploads', 'booklets');
-        if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-
-        const bFile = bookletFile;
-        let base64Content = bFile.fileData;
-        let ext = '.pdf';
-        if (bFile.fileName && bFile.fileName.includes('.')) {
-          ext = path.extname(bFile.fileName);
-        }
-        if (base64Content.includes(';base64,')) {
-          base64Content = base64Content.split(';base64,')[1];
-        }
-        const uniqueName = `booklet-${Date.now()}-${Math.floor(Math.random() * 1000)}${ext}`;
-        const targetPath = path.join(uploadsDir, uniqueName);
-        fs.writeFileSync(targetPath, Buffer.from(base64Content, 'base64'));
-
-        bookletFileName = bFile.fileName || `كراسة_شروط_${uniqueName}`;
-        bookletFilePath = `/uploads/booklets/${uniqueName}`;
-        bookletFileSize = bFile.fileSize || Buffer.from(base64Content, 'base64').length;
+        const saved = saveSafeBase64Upload('booklets', 'booklet', bookletFile.fileName || 'booklet.pdf', bookletFile.fileData);
+        bookletFileName = saved.originalName;
+        bookletFilePath = saved.publicUrl;
+        bookletFileSize = saved.size;
         bookletUploadedAt = new Date().toISOString();
       } catch (uploadErr) {
-        console.error('Error saving booklet file during tender creation:', uploadErr);
+        return res.status(400).json({ error: uploadErr.message });
       }
     }
 
@@ -923,8 +1284,20 @@ app.post('/api/tenders/:tenderId/invited-vendors', authenticateToken, requireRol
       invitationMethod, invitationLetterNo, invitationDate, responseStatus, notes
     } = req.body;
 
-    if (!vendorName) {
+    const cleanVendorName = String(vendorName || '').trim();
+    if (!cleanVendorName) {
       return res.status(400).json({ error: 'اسم المورد أو المقاول حقل إجباري' });
+    }
+
+    // Prevent inviting the same vendor twice to the same tender
+    const dupInvite = await query(
+      `SELECT InvitedId FROM TenderInvitedVendors
+       WHERE TenderId = @tenderId
+         AND ((@vendorId IS NOT NULL AND VendorId = @vendorId) OR LOWER(LTRIM(RTRIM(VendorName))) = LOWER(@cleanVendorName))`,
+      { tenderId: parseInt(tenderId, 10), vendorId: vendorId ? parseInt(vendorId, 10) : null, cleanVendorName }
+    );
+    if (dupInvite && dupInvite.length > 0) {
+      return res.status(409).json({ error: `تمت دعوة (${cleanVendorName}) لهذه العملية مسبقاً — لا يمكن تكرار الدعوة.` });
     }
 
     const insRes = await query(`
@@ -977,32 +1350,25 @@ app.delete('/api/tenders/:tenderId/invited-vendors/:invitedId', authenticateToke
 });
 
 // Upload/Attach Booklet document to an existing tender
-app.post('/api/tenders/:id/booklet', authenticateToken, async (req, res) => {
+app.post('/api/tenders/:id/booklet', authenticateToken, requireRoles('Admin', 'TenderOfficer'), async (req, res) => {
   try {
-    const { id } = req.params;
-    const { fileName, fileData, fileSize } = req.body;
+    const id = parseInt(req.params.id, 10);
+    if (!id || isNaN(id)) return res.status(400).json({ error: 'معرف العملية غير صالح' });
+    const { fileName, fileData } = req.body;
     if (!fileData) {
       return res.status(400).json({ error: 'لم يتم إرسال ملف كراسة الشروط' });
     }
 
-    const uploadsDir = path.join(__dirname, 'uploads', 'booklets');
-    if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-
-    let base64Content = fileData;
-    let ext = '.pdf';
-    if (fileName && fileName.includes('.')) {
-      ext = path.extname(fileName);
+    let saved;
+    try {
+      saved = saveSafeBase64Upload('booklets', `booklet-tender-${id}`, fileName || `booklet_${id}.pdf`, fileData);
+    } catch (uploadErr) {
+      return res.status(400).json({ error: uploadErr.message });
     }
-    if (base64Content.includes(';base64,')) {
-      base64Content = base64Content.split(';base64,')[1];
-    }
-    const uniqueName = `booklet-tender-${id}-${Date.now()}${ext}`;
-    const targetPath = path.join(uploadsDir, uniqueName);
-    fs.writeFileSync(targetPath, Buffer.from(base64Content, 'base64'));
 
-    const originalName = fileName || `كراسة_شروط_عملية_${id}${ext}`;
-    const publicUrl = `/uploads/booklets/${uniqueName}`;
-    const calculatedSize = fileSize || Buffer.from(base64Content, 'base64').length;
+    const originalName = saved.originalName;
+    const publicUrl = saved.publicUrl;
+    const calculatedSize = saved.size;
     const uploadTime = new Date().toISOString();
 
     await query(`
@@ -1032,13 +1398,14 @@ app.post('/api/tenders/:id/booklet', authenticateToken, async (req, res) => {
 });
 
 // Remove Booklet document from a tender
-app.delete('/api/tenders/:id/booklet', authenticateToken, async (req, res) => {
+app.delete('/api/tenders/:id/booklet', authenticateToken, requireRoles('Admin', 'TenderOfficer'), async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parseInt(req.params.id, 10);
+    if (!id || isNaN(id)) return res.status(400).json({ error: 'معرف العملية غير صالح' });
     const tenders = await query('SELECT * FROM Tenders WHERE TenderId = @id', { id });
     if (tenders && tenders.length > 0 && tenders[0].BookletFilePath) {
-      const fullPath = path.join(__dirname, tenders[0].BookletFilePath);
-      if (fs.existsSync(fullPath)) {
+      const fullPath = resolveSafeUploadPath(tenders[0].BookletFilePath);
+      if (fullPath && fs.existsSync(fullPath)) {
         try { fs.unlinkSync(fullPath); } catch (e) {}
       }
     }
@@ -1068,8 +1435,8 @@ app.get('/api/tenders/:id/booklet/download', authenticateToken, async (req, res)
       return res.status(404).json({ error: 'ملف كراسة الشروط غير متوفر لهذه العملية' });
     }
     const t = tenders[0];
-    const fullPath = path.join(__dirname, t.BookletFilePath);
-    if (!fs.existsSync(fullPath)) {
+    const fullPath = resolveSafeUploadPath(t.BookletFilePath);
+    if (!fullPath || !fs.existsSync(fullPath)) {
       return res.status(404).json({ error: 'الملف غير موجود على الخادم' });
     }
     res.download(fullPath, t.BookletFileName || path.basename(fullPath));
@@ -1177,10 +1544,25 @@ app.post('/api/submissions', authenticateToken, requireRoles('Admin', 'Committee
     }
 
     if (vendorData[0].IsBlacklisted) {
-      await logAudit(req, 'محاولة تسجيل عطاء محظور ⛔', 'فض المظاريف', vendorId, `تم منع محاولة تسجيل عطاء للشركة المشطوبة: ${vendorData[0].CompanyName}`);
+      await logAudit(req, 'محاولة تسجيل عطاء محظور', 'فض المظاريف', vendorId, `تم منع محاولة تسجيل عطاء للشركة المشطوبة: ${vendorData[0].CompanyName}`);
       return res.status(400).json({
-        error: `عفواً! لا يمكن تسجيل العطاء لأن الشركة (${vendorData[0].CompanyName}) مدرجة بالقائمة السوداء وسجل الشطب ومحظور التعامل معها فـوراً. السبب: ${vendorData[0].BlacklistReason || 'قرار سلطة مختصة'}`
+        error: `لا يمكن تسجيل العطاء لأن الشركة (${vendorData[0].CompanyName}) مدرجة بالقائمة السوداء وسجل الشطب. السبب: ${vendorData[0].BlacklistReason || 'قرار سلطة مختصة'}`
       });
+    }
+
+    // Prevent duplicate bid submission from the same vendor on the same tender
+    const dupSub = await query(
+      'SELECT SubmissionId FROM BidSubmissions WHERE TenderId = @tenderId AND VendorId = @vendorId AND IsDeleted = 0',
+      { tenderId: parseInt(tenderId, 10), vendorId: parseInt(vendorId, 10) }
+    );
+    if (dupSub && dupSub.length > 0) {
+      return res.status(409).json({
+        error: `الشركة (${vendorData[0].CompanyName}) لديها عطاء مسجل بالفعل في هذه العملية — لا يمكن تسجيل عطاء مكرر.`
+      });
+    }
+
+    if (initialInsuranceAmount !== undefined && initialInsuranceAmount !== null && initialInsuranceAmount !== '' && Number(initialInsuranceAmount) < 0) {
+      return res.status(400).json({ error: 'مبلغ التأمين الابتدائي لا يمكن أن يكون بالسالب' });
     }
 
     const existing = await query('SELECT COUNT(*) as count FROM BidSubmissions WHERE TenderId = @tenderId', { tenderId });
@@ -1719,7 +2101,7 @@ app.post('/api/tenders/:tenderId/cancel-return', authenticateToken, requireRoles
           opName: `بنود معادة من عملية (${tender.TenderNumber}) - ${tender.TenderName || ''}`,
           estVal: estSum,
           dept: tender.RequestingDepartment || 'الإدارة الطالبة',
-          fy: tender.FiscalYear || '2025/2026',
+          fy: tender.FiscalYear || getCurrentFiscalYear(),
           resType: tender.ReservationType || 'موازنة الشركة',
           subType: tender.SubmittalType || 'مظروفيين',
           opItems: JSON.stringify(cancelledItems),
@@ -1820,9 +2202,21 @@ app.post('/api/awardings', authenticateToken, requireRoles('Admin', 'FinancialAu
       return res.status(404).json({ error: 'العملية غير موجودة' });
     }
 
+    // Prevent issuing a duplicate awarding for the same tender
+    const dupAward = await query(
+      'SELECT AwardId FROM Awardings WHERE TenderId = @tenderId',
+      { tenderId: parseInt(tenderId, 10) }
+    );
+    if (dupAward && dupAward.length > 0) {
+      return res.status(409).json({ error: 'تم إصدار أمر إسناد لهذه العملية بالفعل — لا يمكن تكرار الإسناد.' });
+    }
+    if (!awardedAmount || Number(awardedAmount) <= 0) {
+      return res.status(400).json({ error: 'قيمة الإسناد يجب أن تكون أكبر من صفر' });
+    }
+
     const tData = tenderObj[0];
     const resolvedOpType = Array.isArray(tData.ResolvedOperationType) ? tData.ResolvedOperationType.find(Boolean) : tData.ResolvedOperationType;
-    const resolvedFiscalYear = (Array.isArray(tData.ResolvedFiscalYear) ? tData.ResolvedFiscalYear.find(Boolean) : tData.ResolvedFiscalYear) || '2025/2026';
+    const resolvedFiscalYear = (Array.isArray(tData.ResolvedFiscalYear) ? tData.ResolvedFiscalYear.find(Boolean) : tData.ResolvedFiscalYear) || getCurrentFiscalYear();
 
     const subObj = await query(`
       SELECT S.*, V.CompanyName
@@ -2424,7 +2818,7 @@ app.get('/api/needs-requests/pending-count', authenticateToken, async (req, res)
 });
 
 // POST: Submit needs request (Comprehensive: Sections 1, 2, 3 all in one unified screen)
-app.post('/api/needs-requests/submit', authenticateToken, async (req, res) => {
+app.post('/api/needs-requests/submit', authenticateToken, requireRoles('Admin', 'TenderOfficer'), async (req, res) => {
   try {
     const {
       // Section 1: Basic & Technical Specs
@@ -2443,12 +2837,44 @@ app.post('/api/needs-requests/submit', authenticateToken, async (req, res) => {
       authorityRejectionReason, reviewedBy
     } = req.body;
 
-    if (!operationName || !operationType || !requestingDepartment) {
+    const cleanOpName = String(operationName || '').trim();
+    const cleanDept = String(requestingDepartment || '').trim();
+    if (!cleanOpName || !operationType || !cleanDept) {
       return res.status(400).json({ error: 'برجاء تعبئة اسم العملية ونوعها والجهة الطالبة' });
     }
 
-    const fy = fiscalYear || '2025/2026';
+    const fy = fiscalYear || getCurrentFiscalYear();
     const estVal = parseFloat(estimatedValue) || 0;
+    if (estVal < 0) {
+      return res.status(400).json({ error: 'القيمة التقديرية لا يمكن أن تكون بالسالب' });
+    }
+    if (initialGuaranteePercent !== undefined && initialGuaranteePercent !== null && initialGuaranteePercent !== '') {
+      const pct = Number(initialGuaranteePercent);
+      if (isNaN(pct) || pct < 0 || pct > 100) {
+        return res.status(400).json({ error: 'نسبة التأمين الابتدائي يجب أن تكون بين 0% و100%' });
+      }
+    }
+    if (minPassingScore !== undefined && minPassingScore !== null && minPassingScore !== '') {
+      const sc = Number(minPassingScore);
+      if (isNaN(sc) || sc < 0 || sc > 100) {
+        return res.status(400).json({ error: 'الحد الأدنى لدرجة القبول الفني يجب أن يكون بين 0 و100' });
+      }
+    }
+
+    const dupSubmit = await query(
+      `SELECT RequestId FROM NeedsRequests
+       WHERE LOWER(LTRIM(RTRIM(OperationName))) = LOWER(@cleanOpName)
+         AND FiscalYear = @fy
+         AND IsDeleted = 0
+         AND ISNULL(WorkflowStatus, N'') <> N'مرفوض'
+         AND ISNULL(AuthorityApprovalStatus, N'') <> N'مرفوض'`,
+      { cleanOpName, fy }
+    );
+    if (dupSubmit && dupSubmit.length > 0) {
+      return res.status(409).json({
+        error: `يوجد طلب احتياج مسجل بنفس الاسم (${cleanOpName}) في العام المالي (${fy}) — لا يمكن إدخال نفس الطلب مرتين.`
+      });
+    }
 
     // Compute approval authority
     const authority = approvalAuthority || (tenderMethodSelected && estVal > 0 ? getApprovalAuthority(tenderMethodSelected, estVal) : '');
@@ -2508,18 +2934,11 @@ app.post('/api/needs-requests/submit', authenticateToken, async (req, res) => {
     let finalSpecsFilePath = req.body.specsFilePath || null;
     if (req.body.specsFileData) {
       try {
-        const specsUploadsDir = path.join(__dirname, 'uploads', 'specs');
-        if (!fs.existsSync(specsUploadsDir)) fs.mkdirSync(specsUploadsDir, { recursive: true });
-        let base64Content = req.body.specsFileData;
-        if (base64Content.includes(';base64,')) base64Content = base64Content.split(';base64,')[1];
-        const ext = path.extname(req.body.specsFileName || 'document.pdf') || '.pdf';
-        const uniqueName = `specs-req-${Date.now()}${ext}`;
-        const targetPath = path.join(specsUploadsDir, uniqueName);
-        fs.writeFileSync(targetPath, Buffer.from(base64Content, 'base64'));
-        finalSpecsFileName = req.body.specsFileName || uniqueName;
-        finalSpecsFilePath = `/uploads/specs/${uniqueName}`;
+        const saved = saveSafeBase64Upload('specs', 'specs-req', req.body.specsFileName || 'document.pdf', req.body.specsFileData);
+        finalSpecsFileName = saved.originalName;
+        finalSpecsFilePath = saved.publicUrl;
       } catch (fileErr) {
-        console.error('Specs file save error:', fileErr.message);
+        return res.status(400).json({ error: fileErr.message });
       }
     }
 
@@ -2636,7 +3055,7 @@ const handleUpdateNeedsRequest = async (req, res) => {
     const opType = operationType || old.OperationType;
     const tMethod = tenderMethodSelected || old.TenderMethodSelected;
     const estVal = safeFloat(estimatedValue, old.EstimatedValue || 0);
-    const fy = fiscalYear || old.FiscalYear || '2025/2026';
+    const fy = fiscalYear || old.FiscalYear || getCurrentFiscalYear();
 
     const authority = approvalAuthority || (tMethod && estVal > 0 ? getApprovalAuthority(tMethod, estVal) : old.ApprovalAuthority);
 
@@ -2689,18 +3108,11 @@ const handleUpdateNeedsRequest = async (req, res) => {
     let finalSpecsFilePath = req.body.specsFilePath !== undefined ? req.body.specsFilePath : old.SpecsFilePath;
     if (req.body.specsFileData) {
       try {
-        const specsUploadsDir = path.join(__dirname, 'uploads', 'specs');
-        if (!fs.existsSync(specsUploadsDir)) fs.mkdirSync(specsUploadsDir, { recursive: true });
-        let base64Content = req.body.specsFileData;
-        if (base64Content.includes(';base64,')) base64Content = base64Content.split(';base64,')[1];
-        const ext = path.extname(req.body.specsFileName || 'document.pdf') || '.pdf';
-        const uniqueName = `specs-req-${id}-${Date.now()}${ext}`;
-        const targetPath = path.join(specsUploadsDir, uniqueName);
-        fs.writeFileSync(targetPath, Buffer.from(base64Content, 'base64'));
-        finalSpecsFileName = req.body.specsFileName || uniqueName;
-        finalSpecsFilePath = `/uploads/specs/${uniqueName}`;
+        const saved = saveSafeBase64Upload('specs', `specs-req-${parseInt(id, 10) || 'x'}`, req.body.specsFileName || 'document.pdf', req.body.specsFileData);
+        finalSpecsFileName = saved.originalName;
+        finalSpecsFilePath = saved.publicUrl;
       } catch (fileErr) {
-        console.error('Specs file save error:', fileErr.message);
+        return res.status(400).json({ error: fileErr.message });
       }
     }
 
@@ -2805,11 +3217,11 @@ const handleUpdateNeedsRequest = async (req, res) => {
   }
 };
 
-app.put('/api/needs-requests/:id/comprehensive', authenticateToken, handleUpdateNeedsRequest);
-app.put('/api/needs-requests/:id', authenticateToken, handleUpdateNeedsRequest);
+app.put('/api/needs-requests/:id/comprehensive', authenticateToken, requireRoles('Admin', 'TenderOfficer', 'FinancialAuditor'), handleUpdateNeedsRequest);
+app.put('/api/needs-requests/:id', authenticateToken, requireRoles('Admin', 'TenderOfficer', 'FinancialAuditor'), handleUpdateNeedsRequest);
 
 // DELETE: Archive needs request
-app.delete('/api/needs-requests/:id', authenticateToken, async (req, res) => {
+app.delete('/api/needs-requests/:id', authenticateToken, requireRoles('Admin', 'TenderOfficer'), async (req, res) => {
   try {
     const { id } = req.params;
     const { reason } = req.body || {};
@@ -2818,15 +3230,16 @@ app.delete('/api/needs-requests/:id', authenticateToken, async (req, res) => {
 
     await query("UPDATE NeedsRequests SET IsDeleted = 1, Status = N'مؤرشف' WHERE RequestId = @id", { id });
 
-    // Also record in ArchivedItems
+    // Also record in ArchivedItems (matching schema.sql columns)
     await query(`
-      INSERT INTO ArchivedItems (EntityType, EntityId, EntityData, Reason, ArchivedBy, ArchivedAt)
-      VALUES (N'طلب احتياج', @id, @data, @reason, @archivedBy, CURRENT_TIMESTAMP)
+      INSERT INTO ArchivedItems (EntityType, EntityId, EntityName, EntityData, DeletedBy, DeletedAt, DeletionReason, IsRestored)
+      VALUES (N'NeedsRequest', @id, @entityName, @data, @deletedBy, GETDATE(), @reason, 0)
     `, {
-      id: String(id),
+      id: parseInt(id, 10),
+      entityName: existing[0].OperationName || `طلب احتياج #${id}`,
       data: JSON.stringify(existing[0]),
-      reason: reason || 'حذف ونقل للأرشيف',
-      archivedBy: req.user?.FullName || req.user?.Username || 'النظام'
+      deletedBy: req.user?.FullName || req.user?.Username || 'النظام',
+      reason: reason || 'حذف ونقل للأرشيف'
     });
 
     await logAudit(req, 'أرشفة طلب احتياج', 'NeedsRequests', id, `تم نقل طلب الاحتياج رقم ${id} للأرشيف - السبب: ${reason || 'بدون'}`);
@@ -2877,7 +3290,7 @@ app.put('/api/needs-requests/:id/financial-review', authenticateToken, requireRo
     }
 
     // Generate sequential operation number for this fiscal year & symbol
-    const fy = fiscalYear || req_record.FiscalYear || '2025/2026';
+    const fy = fiscalYear || req_record.FiscalYear || getCurrentFiscalYear();
     const countRes = await query(
       `SELECT COUNT(*) as cnt FROM NeedsRequests WHERE FinancialOperationSymbol = @symbol AND FiscalYear = @fy AND RequestId != @id`,
       { symbol, fy, id }
@@ -2931,7 +3344,7 @@ app.put('/api/needs-requests/:id/financial-review', authenticateToken, requireRo
 });
 
 // PUT: Authority approval (Step 3)
-app.put('/api/needs-requests/:id/authority-approval', authenticateToken, async (req, res) => {
+app.put('/api/needs-requests/:id/authority-approval', authenticateToken, requireRoles('Admin', 'FinancialAuditor'), async (req, res) => {
   try {
     const { id } = req.params;
     const { approved, approvalDate, rejectionReason, reviewedBy } = req.body;
@@ -2996,11 +3409,30 @@ app.get('/api/warehouse/inventory', authenticateToken, async (req, res) => {
 
 app.post('/api/warehouse/inventory', authenticateToken, requireRoles('Admin', 'VendorManager'), async (req, res) => {
   try {
-    const { productName, productCode, categoryId, unit, currentStock, minimumStock, location } = req.body;
+    const productName = String(req.body?.productName || '').trim();
+    const productCode = req.body?.productCode ? String(req.body.productCode).trim() : null;
+    const { categoryId, unit, currentStock, minimumStock, location } = req.body || {};
+
+    if (!productName) {
+      return res.status(400).json({ error: 'اسم الصنف مطلوب' });
+    }
+    if (Number(currentStock || 0) < 0 || Number(minimumStock || 0) < 0) {
+      return res.status(400).json({ error: 'الرصيد والحد الأدنى لا يمكن أن يكونا بالسالب' });
+    }
+    const dupProd = await query(
+      `SELECT ProductId FROM WarehouseInventory
+       WHERE LOWER(LTRIM(RTRIM(ProductName))) = LOWER(@productName)
+          OR (@productCode IS NOT NULL AND LTRIM(RTRIM(ProductCode)) = @productCode)`,
+      { productName, productCode }
+    );
+    if (dupProd && dupProd.length > 0) {
+      return res.status(409).json({ error: `الصنف (${productName}) أو كوده مسجل مسبقاً في المخزن — لا يمكن تكراره.` });
+    }
+
     await query(`
       INSERT INTO WarehouseInventory (ProductName, ProductCode, CategoryId, Unit, CurrentStock, MinimumStock, Location)
       VALUES (@productName, @productCode, @categoryId, @unit, @currentStock, @minimumStock, @location)
-    `, { productName, productCode: productCode || null, categoryId: categoryId || null, unit: unit || 'عدد', currentStock: currentStock || 0, minimumStock: minimumStock || 0, location: location || null });
+    `, { productName, productCode, categoryId: categoryId || null, unit: unit || 'عدد', currentStock: Number(currentStock || 0), minimumStock: Number(minimumStock || 0), location: location || null });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -3097,7 +3529,18 @@ app.get('/api/contractor-groups/:id/members', authenticateToken, async (req, res
 
 app.post('/api/contractor-groups', authenticateToken, requireRoles('Admin', 'VendorManager'), async (req, res) => {
   try {
-    const { groupName, groupDescription, workScope } = req.body;
+    const groupName = String(req.body?.groupName || '').trim();
+    const { groupDescription, workScope } = req.body || {};
+    if (!groupName) {
+      return res.status(400).json({ error: 'اسم المجموعة مطلوب' });
+    }
+    const dupGroup = await query(
+      'SELECT GroupId FROM ContractorGroups WHERE LOWER(LTRIM(RTRIM(GroupName))) = LOWER(@groupName)',
+      { groupName }
+    );
+    if (dupGroup && dupGroup.length > 0) {
+      return res.status(409).json({ error: `المجموعة (${groupName}) موجودة بالفعل — لا يمكن تكرارها.` });
+    }
     const result = await query(`
       INSERT INTO ContractorGroups (GroupName, GroupDescription, WorkScope) VALUES (@groupName, @groupDescription, @workScope)
     `, { groupName, groupDescription: groupDescription || '', workScope: workScope || '' });
@@ -3110,11 +3553,21 @@ app.post('/api/contractor-groups', authenticateToken, requireRoles('Admin', 'Ven
 app.post('/api/contractor-groups/:id/members', authenticateToken, requireRoles('Admin', 'VendorManager'), async (req, res) => {
   try {
     const { id } = req.params;
-    const { vendorId, isFederationMember, certificates, notes } = req.body;
+    const { vendorId, isFederationMember, certificates, notes } = req.body || {};
+    if (!vendorId) {
+      return res.status(400).json({ error: 'يجب اختيار المورد أو المقاول' });
+    }
+    const dupMem = await query(
+      'SELECT MemberId FROM ContractorGroupMembers WHERE GroupId = @id AND VendorId = @vendorId',
+      { id: parseInt(id, 10), vendorId: parseInt(vendorId, 10) }
+    );
+    if (dupMem && dupMem.length > 0) {
+      return res.status(409).json({ error: 'هذا المقاول مسجل بالفعل في هذه المجموعة — لا يمكن إضافته مرتين.' });
+    }
     await query(`
       INSERT INTO ContractorGroupMembers (GroupId, VendorId, IsFederationMember, Certificates, Notes)
       VALUES (@id, @vendorId, @isFederationMember, @certificates, @notes)
-    `, { id, vendorId, isFederationMember: isFederationMember ? 1 : 0, certificates: certificates || '', notes: notes || '' });
+    `, { id: parseInt(id, 10), vendorId: parseInt(vendorId, 10), isFederationMember: isFederationMember ? 1 : 0, certificates: certificates || '', notes: notes || '' });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -3665,12 +4118,607 @@ app.get('/api/guarantees/accounting/:tenderId', authenticateToken, async (req, r
   }
 });
 
-// Start Server immediately so Vite proxy always connects
-const server = app.listen(PORT, () => {
-  console.log(`🌐 ASDCO Procurement & Contracts Backend Server running on http://localhost:${PORT}`);
+// System Health Endpoint (IT Only)
+app.get('/api/system/health', authenticateToken, requireRoles('IT'), async (req, res) => {
+  try {
+    const tables = [
+      { key: 'Users', label: 'المستخدمين' },
+      { key: 'NeedsRequests', label: 'طلبات الاحتياج' },
+      { key: 'Tenders', label: 'العمليات المطروحة' },
+      { key: 'BidSubmissions', label: 'العطاءات' },
+      { key: 'Awardings', label: 'أوامر الإسناد' },
+      { key: 'Vendors', label: 'الموردين والمقاولين' },
+      { key: 'ArchivedItems', label: 'الأرشيف' },
+      { key: 'AuditLogs', label: 'سجل الحركة' },
+    ];
+    const counts = [];
+    for (const t of tables) {
+      try {
+        const rows = await query(`SELECT COUNT(*) AS cnt FROM ${t.key}`);
+        counts.push({ table: t.key, label: t.label, count: rows[0]?.cnt || 0 });
+      } catch {
+        counts.push({ table: t.key, label: t.label, count: null });
+      }
+    }
+    const mem = process.memoryUsage();
+    res.json({
+      status: 'ok',
+      dbConnected: true,
+      uptimeSeconds: Math.round(process.uptime()),
+      memoryMB: Math.round(mem.rss / 1024 / 1024),
+      nodeVersion: process.version,
+      timestamp: new Date().toISOString(),
+      tables: counts
+    });
+  } catch (err) {
+    res.status(500).json({ status: 'error', dbConnected: false, error: err.message });
+  }
 });
 
+// ============================================================================
+// ROLE-BASED SMART NOTIFICATIONS
+// ============================================================================
+app.get('/api/notifications', authenticateToken, async (req, res) => {
+  try {
+    const role = req.user?.Role || 'Admin';
+    const isAdminOrIT = role === 'Admin' || role === 'IT';
+    const isIT = role === 'IT';
+    const items = [];
+
+    const safeQuery = async (sqlText) => {
+      try {
+        return await query(sqlText);
+      } catch (e) {
+        return [];
+      }
+    };
+
+    // 1. TenderOfficer, Admin & IT: Needs requests approved & ready for tendering
+    if (isAdminOrIT || role === 'TenderOfficer') {
+      const readyRequests = await safeQuery(`
+        SELECT TOP 8 RequestId, OperationName, RequestingDepartment, FiscalYear, CreatedAt
+        FROM NeedsRequests
+        WHERE IsDeleted = 0
+          AND (WorkflowStatus = N'معتمد' OR AuthorityApprovalStatus = N'معتمد')
+          AND ISNULL(WorkflowStatus, N'') <> N'مرفوض'
+          AND ISNULL(AuthorityApprovalStatus, N'') <> N'مرفوض'
+          AND ISNULL(Status, N'') <> N'مطروح'
+          AND ISNULL(Status, N'') <> N'مؤرشف'
+        ORDER BY RequestId DESC
+      `);
+
+      for (const r of readyRequests) {
+        items.push({
+          id: `req-ready-${r.RequestId}`,
+          title: `طلب احتياج معتمد وجاهز للطرح`,
+          subtitle: `${r.OperationName} — ${r.RequestingDepartment || 'جهة غير محددة'}`,
+          category: 'الطرح',
+          route: `/tenders?requestId=${r.RequestId}`,
+          severity: 'info',
+          timestamp: r.CreatedAt || null
+        });
+      }
+
+      const missingBooklets = await safeQuery(`
+        SELECT TOP 5 TenderId, TenderName, TenderNumber, CreatedAt
+        FROM Tenders
+        WHERE IsDeleted = 0
+          AND Status IN (N'مطروح', N'نشط')
+          AND (BookletFileName IS NULL OR BookletFileName = N'')
+        ORDER BY TenderId DESC
+      `);
+
+      for (const t of missingBooklets) {
+        items.push({
+          id: `tender-nobooklet-${t.TenderId}`,
+          title: `عملية مطروحة بدون كراسة شروط مرفوعة`,
+          subtitle: `${t.TenderName} (${t.TenderNumber || '#' + t.TenderId})`,
+          category: 'الطرح',
+          route: `/tenders`,
+          severity: 'warning',
+          timestamp: t.CreatedAt || null
+        });
+      }
+    }
+
+    // 2. CommitteeMember, Admin & IT: Tenders waiting for envelope opening / evaluation
+    if (isAdminOrIT || role === 'CommitteeMember') {
+      const openTenders = await safeQuery(`
+        SELECT TOP 8 TenderId, TenderName, TenderNumber, OpeningSessionDate, CreatedAt
+        FROM Tenders
+        WHERE IsDeleted = 0
+          AND Status IN (N'مطروح', N'نشط')
+        ORDER BY TenderId DESC
+      `);
+
+      for (const t of openTenders) {
+        items.push({
+          id: `tender-open-${t.TenderId}`,
+          title: `عملية مطروحة بانتظار فض المظاريف والبت`,
+          subtitle: `${t.TenderName}${t.TenderNumber ? ' — رقم ' + t.TenderNumber : ''}`,
+          category: 'البت والمظاريف',
+          route: `/envelope-opening`,
+          severity: 'info',
+          timestamp: t.OpeningSessionDate || t.CreatedAt || null
+        });
+      }
+    }
+
+    // 3. FinancialAuditor, Admin & IT: Pending needs requests + evaluated tenders ready for awarding
+    if (isAdminOrIT || role === 'FinancialAuditor') {
+      const pendingFinance = await safeQuery(`
+        SELECT TOP 8 RequestId, OperationName, RequestingDepartment, CreatedAt
+        FROM NeedsRequests
+        WHERE IsDeleted = 0
+          AND ISNULL(WorkflowStatus, N'') NOT IN (N'معتمد', N'مرفوض')
+          AND ISNULL(AuthorityApprovalStatus, N'') NOT IN (N'معتمد', N'مرفوض')
+          AND ISNULL(Status, N'') NOT IN (N'مطروح', N'مؤرشف')
+        ORDER BY RequestId DESC
+      `);
+
+      for (const r of pendingFinance) {
+        items.push({
+          id: `req-pending-${r.RequestId}`,
+          title: `طلب احتياج بانتظار المراجعة والاعتماد`,
+          subtitle: `${r.OperationName} — ${r.RequestingDepartment || 'جهة غير محددة'}`,
+          category: 'الاعتماد المالي',
+          route: `/needs-request`,
+          severity: 'warning',
+          timestamp: r.CreatedAt || null
+        });
+      }
+
+      const readyAward = await safeQuery(`
+        SELECT TOP 8 TenderId, TenderName, TenderNumber, CreatedAt
+        FROM Tenders
+        WHERE IsDeleted = 0
+          AND Status = N'مبتوت'
+        ORDER BY TenderId DESC
+      `);
+
+      for (const t of readyAward) {
+        items.push({
+          id: `tender-award-${t.TenderId}`,
+          title: `عملية مبتوتة وجاهزة لإصدار أمر الإسناد`,
+          subtitle: `${t.TenderName}${t.TenderNumber ? ' — رقم ' + t.TenderNumber : ''}`,
+          category: 'الإسناد',
+          route: `/awarding`,
+          severity: 'success',
+          timestamp: t.CreatedAt || null
+        });
+      }
+    }
+
+    // 4. VendorManager, Admin & IT: Blacklisted vendors notice
+    if (isAdminOrIT || role === 'VendorManager') {
+      const blRows = await safeQuery(`
+        SELECT COUNT(*) AS cnt FROM Vendors WHERE IsDeleted = 0 AND IsBlacklisted = 1
+      `);
+      const blCount = blRows[0]?.cnt || 0;
+      if (blCount > 0) {
+        items.push({
+          id: `vendors-blacklist-${blCount}`,
+          title: `تنبيه سجل الشطب`,
+          subtitle: `يوجد ${blCount} مورد/مقاول مدرج حالياً في سجل الشطب`,
+          category: 'الموردين',
+          route: `/vendors`,
+          severity: 'warning',
+          timestamp: null
+        });
+      }
+    }
+
+    // 5. Auditor, Admin & IT: Awarded operations summary for oversight
+    if (isAdminOrIT || role === 'Auditor') {
+      const awarded = await safeQuery(`
+        SELECT TOP 5 TenderId, TenderName, TenderNumber, CreatedAt
+        FROM Tenders
+        WHERE IsDeleted = 0 AND Status = N'مسند'
+        ORDER BY TenderId DESC
+      `);
+      for (const t of awarded) {
+        items.push({
+          id: `tender-awarded-${t.TenderId}`,
+          title: `عملية تم إسنادها — متاح مراجعة التقارير`,
+          subtitle: `${t.TenderName}${t.TenderNumber ? ' — رقم ' + t.TenderNumber : ''}`,
+          category: 'الرقابة والتقارير',
+          route: `/reports`,
+          severity: 'info',
+          timestamp: t.CreatedAt || null
+        });
+      }
+    }
+
+    // 6. IT only: Active archived items count
+    if (isIT) {
+      const archRows = await safeQuery(`
+        SELECT COUNT(*) AS cnt FROM ArchivedItems WHERE IsRestored = 0
+      `);
+      const archCount = archRows[0]?.cnt || 0;
+      if (archCount > 0) {
+        items.push({
+          id: `archive-active-${archCount}`,
+          title: `عناصر في الأرشيف وسلة المحذوفات`,
+          subtitle: `يوجد ${archCount} عنصر مؤرشف متاح للاسترجاع بواسطة IT`,
+          category: 'IT / الأرشيف',
+          route: `/archive`,
+          severity: 'info',
+          timestamp: null
+        });
+      }
+    }
+
+    // 7. Expiry & Deadline Alerts (tax card, commercial register, final guarantees, opening dates)
+    if (isAdminOrIT || role === 'VendorManager') {
+      const expiringVendors = await safeQuery(`
+        SELECT TOP 5 VendorId, CompanyName, TaxCardExpiry, CommercialRegisterExpiry
+        FROM Vendors
+        WHERE IsDeleted = 0
+          AND (
+            (TaxCardExpiry IS NOT NULL AND TaxCardExpiry <= DATEADD(DAY, 30, GETDATE()))
+            OR (CommercialRegisterExpiry IS NOT NULL AND CommercialRegisterExpiry <= DATEADD(DAY, 30, GETDATE()))
+          )
+        ORDER BY COALESCE(TaxCardExpiry, CommercialRegisterExpiry) ASC
+      `);
+      for (const v of expiringVendors) {
+        const expDate = v.TaxCardExpiry || v.CommercialRegisterExpiry;
+        items.push({
+          id: `vendor-exp-${v.VendorId}`,
+          title: `قرب انتهاء مستندات مورد`,
+          subtitle: `${v.CompanyName} — البطاقة الضريبية أو السجل التجاري ينتهي قريباً`,
+          category: 'استحقاقات الموردين',
+          route: `/vendors`,
+          severity: 'warning',
+          timestamp: expDate || null
+        });
+      }
+    }
+
+    if (isAdminOrIT || role === 'FinancialAuditor') {
+      const expiringGuarantees = await safeQuery(`
+        SELECT TOP 5 a.AwardId, t.TenderName, a.FinalGuaranteeLetterExpiryDate
+        FROM Awardings a
+        LEFT JOIN Tenders t ON t.TenderId = a.TenderId
+        WHERE a.FinalGuaranteeLetterExpiryDate IS NOT NULL
+          AND a.FinalGuaranteeLetterExpiryDate <= DATEADD(DAY, 30, GETDATE())
+        ORDER BY a.FinalGuaranteeLetterExpiryDate ASC
+      `);
+      for (const g of expiringGuarantees) {
+        items.push({
+          id: `guarantee-exp-${g.AwardId}`,
+          title: `قرب انتهاء خطاب ضمان نهائي`,
+          subtitle: `${g.TenderName || 'عملية رقم ' + g.AwardId} — يرجى المتابعة والتجديد`,
+          category: 'الضمانات',
+          route: `/awarding`,
+          severity: 'warning',
+          timestamp: g.FinalGuaranteeLetterExpiryDate || null
+        });
+      }
+    }
+
+    res.json({
+      role,
+      totalCount: items.length,
+      items: items.slice(0, 20)
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Cross-device notification read state endpoints
+app.get('/api/notifications/reads', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.UserId || req.user.userId;
+    const rows = await query('SELECT NotifKey FROM UserNotificationReads WHERE UserId = @userId', { userId });
+    res.json({ readIds: rows.map(r => r.NotifKey) });
+  } catch {
+    res.json({ readIds: [] });
+  }
+});
+
+app.post('/api/notifications/read', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.UserId || req.user.userId;
+    const notifKey = String(req.body?.id || '').trim().slice(0, 150);
+    if (!notifKey) return res.status(400).json({ error: 'معرف الإشعار مطلوب' });
+    await query(`
+      IF NOT EXISTS (SELECT 1 FROM UserNotificationReads WHERE UserId = @userId AND NotifKey = @notifKey)
+      INSERT INTO UserNotificationReads (UserId, NotifKey) VALUES (@userId, @notifKey)
+    `, { userId, notifKey });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/notifications/read-all', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.UserId || req.user.userId;
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.slice(0, 100) : [];
+    for (const raw of ids) {
+      const notifKey = String(raw || '').trim().slice(0, 150);
+      if (!notifKey) continue;
+      await query(`
+        IF NOT EXISTS (SELECT 1 FROM UserNotificationReads WHERE UserId = @userId AND NotifKey = @notifKey)
+        INSERT INTO UserNotificationReads (UserId, NotifKey) VALUES (@userId, @notifKey)
+      `, { userId, notifKey });
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================================
+// ROLE-BASED DASHBOARD ANALYTICS & DATA VISUALIZATION
+// ============================================================================
+app.get('/api/dashboard/analytics', authenticateToken, async (req, res) => {
+  try {
+    const role = req.user?.Role || 'Admin';
+    const isIT = role === 'IT';
+    const isAdmin = role === 'Admin' || isIT;
+
+    const safeQuery = async (sqlText) => {
+      try {
+        return await query(sqlText);
+      } catch (e) {
+        return [];
+      }
+    };
+
+    const [
+      needsRows,
+      tendersRows,
+      vendorsRows,
+      awardingsRows,
+      subsRows,
+      auditDailyRows,
+      archiveRows
+    ] = await Promise.all([
+      safeQuery(`
+        SELECT RequestId, OperationType, RequestingDepartment,
+               ISNULL(EstimatedValue, 0) AS EstimatedValue,
+               ISNULL(WorkflowStatus, N'') AS WorkflowStatus,
+               ISNULL(AuthorityApprovalStatus, N'') AS AuthorityApprovalStatus,
+               ISNULL(Status, N'') AS Status
+        FROM NeedsRequests
+        WHERE IsDeleted = 0
+      `),
+      safeQuery(`
+        SELECT TenderId, TenderMethod, OperationType,
+               ISNULL(EstimatedValue, 0) AS EstimatedValue,
+               ISNULL(Status, N'') AS Status
+        FROM Tenders
+        WHERE IsDeleted = 0
+      `),
+      safeQuery(`
+        SELECT VendorId, VendorType, IsBlacklisted, IsRegistered
+        FROM Vendors
+        WHERE IsDeleted = 0
+      `),
+      safeQuery(`
+        SELECT AwardId, TenderId, ISNULL(AwardedAmount, 0) AS AwardedAmount
+        FROM Awardings
+      `),
+      safeQuery(`
+        SELECT COUNT(*) AS cnt FROM BidSubmissions WHERE IsDeleted = 0
+      `),
+      isIT ? safeQuery(`
+        SELECT TOP 7 CONVERT(VARCHAR(10), Timestamp, 23) AS DayKey, COUNT(*) AS cnt
+        FROM AuditLogs
+        GROUP BY CONVERT(VARCHAR(10), Timestamp, 23)
+        ORDER BY DayKey DESC
+      `) : Promise.resolve([]),
+      isIT ? safeQuery(`
+        SELECT COUNT(*) AS cnt FROM ArchivedItems WHERE IsRestored = 0
+      `) : Promise.resolve([])
+    ]);
+
+    // Needs request breakdown
+    let approvedReady = 0, pending = 0, tenderedReq = 0, rejected = 0;
+    let totalEstimatedValue = 0;
+    const deptMap = {};
+    const typeMap = {};
+
+    for (const r of needsRows) {
+      const val = Number(r.EstimatedValue) || 0;
+      totalEstimatedValue += val;
+      const isRej = r.WorkflowStatus === 'مرفوض' || r.AuthorityApprovalStatus === 'مرفوض';
+      const isApp = (r.WorkflowStatus === 'معتمد' || r.AuthorityApprovalStatus === 'معتمد') && !isRej;
+      if (isRej) rejected++;
+      else if (r.Status === 'مطروح') tenderedReq++;
+      else if (isApp) approvedReady++;
+      else pending++;
+
+      const dept = (r.RequestingDepartment || 'غير محدد').trim();
+      if (!deptMap[dept]) deptMap[dept] = { name: dept, count: 0, value: 0 };
+      deptMap[dept].count++;
+      deptMap[dept].value += val;
+
+      const t = (r.OperationType || 'أخرى').trim();
+      if (!typeMap[t]) typeMap[t] = { name: t, count: 0, value: 0 };
+      typeMap[t].count++;
+      typeMap[t].value += val;
+    }
+
+    // Tenders breakdown
+    let tActive = 0, tEval = 0, tAwarded = 0, tCancelled = 0;
+    let totalTenderedValue = 0;
+    const methodMap = {};
+
+    for (const t of tendersRows) {
+      totalTenderedValue += Number(t.EstimatedValue) || 0;
+      if (t.Status === 'مطروح' || t.Status === 'نشط') tActive++;
+      else if (t.Status === 'مبتوت') tEval++;
+      else if (t.Status === 'مسند') tAwarded++;
+      else if (t.Status === 'ملغي') tCancelled++;
+      else tActive++;
+
+      const m = (t.TenderMethod || 'غير محدد').trim();
+      if (!methodMap[m]) methodMap[m] = { name: m, count: 0 };
+      methodMap[m].count++;
+    }
+
+    // Vendors breakdown
+    let vActive = 0, vBlacklisted = 0, vRegistered = 0;
+    const vendorTypeMap = {};
+    for (const v of vendorsRows) {
+      if (v.IsBlacklisted) vBlacklisted++;
+      else vActive++;
+      if (v.IsRegistered) vRegistered++;
+      const vt = (v.VendorType || 'مورد').trim();
+      if (!vendorTypeMap[vt]) vendorTypeMap[vt] = { name: vt, count: 0 };
+      vendorTypeMap[vt].count++;
+    }
+
+    const totalAwardedValue = awardingsRows.reduce((s, a) => s + (Number(a.AwardedAmount) || 0), 0);
+    const totalSubmissions = subsRows[0]?.cnt || 0;
+
+    // Procurement lifecycle funnel
+    const totalNeeds = needsRows.length;
+    const totalApproved = approvedReady + tenderedReq;
+    const totalTendered = tendersRows.length;
+    const totalEvaluatedOrMore = tEval + tAwarded;
+
+    const funnel = [
+      { key: 'needs', label: 'طلبات الاحتياج', count: totalNeeds, route: '/needs-request' },
+      { key: 'approved', label: 'المعتمدة', count: totalApproved, route: '/needs-request' },
+      { key: 'tendered', label: 'المطروحة', count: totalTendered, route: '/tenders' },
+      { key: 'evaluated', label: 'المبتوتة', count: totalEvaluatedOrMore, route: '/evaluation' },
+      { key: 'awarded', label: 'المسندة', count: tAwarded, route: '/awarding' }
+    ];
+
+    const savings = totalEstimatedValue > 0 && totalAwardedValue > 0
+      ? Math.max(0, totalEstimatedValue - totalAwardedValue)
+      : 0;
+
+    res.json({
+      role,
+      requestsByStatus: [
+        { name: 'جاهزة للطرح', value: approvedReady, color: '#059669' },
+        { name: 'قيد المراجعة', value: pending, color: '#d97706' },
+        { name: 'تم طرحها', value: tenderedReq, color: '#144972' },
+        { name: 'مرفوضة', value: rejected, color: '#e11d48' }
+      ],
+      tendersByStatus: [
+        { name: 'مطروح / نشط', value: tActive, color: '#144972' },
+        { name: 'مبتوت', value: tEval, color: '#d97706' },
+        { name: 'مسند', value: tAwarded, color: '#059669' },
+        { name: 'ملغي', value: tCancelled, color: '#94a3b8' }
+      ],
+      requestsByType: Object.values(typeMap).sort((a, b) => b.count - a.count),
+      requestsByDepartment: Object.values(deptMap).sort((a, b) => b.value - a.value).slice(0, 6),
+      tendersByMethod: Object.values(methodMap).sort((a, b) => b.count - a.count).slice(0, 6),
+      vendorsSummary: {
+        total: vendorsRows.length,
+        active: vActive,
+        blacklisted: vBlacklisted,
+        registered: vRegistered,
+        byType: Object.values(vendorTypeMap).sort((a, b) => b.count - a.count)
+      },
+      financialSummary: {
+        totalEstimatedValue,
+        totalTenderedValue,
+        totalAwardedValue,
+        savings,
+        awardedCount: awardingsRows.length
+      },
+      totalSubmissions,
+      funnel,
+      auditDaily: [...auditDailyRows].reverse().map(d => ({ day: d.DayKey, count: d.cnt })),
+      archivedCount: archiveRows[0]?.cnt || 0
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================================
+// GLOBAL SEARCH (Ctrl+K) — returns matching requests, tenders, and vendors
+// ============================================================================
+app.get('/api/search', authenticateToken, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) {
+      return res.json({ requests: [], tenders: [], vendors: [] });
+    }
+    const like = `%${q}%`;
+    const safeQuery = async (sqlText, params) => {
+      try {
+        return await query(sqlText, params);
+      } catch {
+        return [];
+      }
+    };
+
+    const [requests, tenders, vendors] = await Promise.all([
+      safeQuery(`
+        SELECT TOP 5 RequestId, OperationName, RequestingDepartment, FinancialOperationNumber, Status
+        FROM NeedsRequests
+        WHERE IsDeleted = 0
+          AND (OperationName LIKE @like OR RequestingDepartment LIKE @like OR FinancialOperationNumber LIKE @like OR CAST(RequestId AS NVARCHAR(20)) LIKE @like)
+        ORDER BY RequestId DESC
+      `, { like }),
+      safeQuery(`
+        SELECT TOP 5 TenderId, TenderName, TenderNumber, Status
+        FROM Tenders
+        WHERE IsDeleted = 0
+          AND (TenderName LIKE @like OR TenderNumber LIKE @like OR CAST(TenderId AS NVARCHAR(20)) LIKE @like)
+        ORDER BY TenderId DESC
+      `, { like }),
+      safeQuery(`
+        SELECT TOP 5 VendorId, CompanyName, VendorType, IsBlacklisted
+        FROM Vendors
+        WHERE IsDeleted = 0
+          AND (CompanyName LIKE @like OR TaxCardNo LIKE @like OR CommercialRegisterNo LIKE @like)
+        ORDER BY VendorId DESC
+      `, { like })
+    ]);
+
+    res.json({ requests, tenders, vendors });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Lightweight liveness endpoint for startup scripts & monitoring
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', uptime: Math.round(process.uptime()), timestamp: new Date().toISOString() });
+});
+
+// Unknown API route handler (clean JSON instead of HTML 404)
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'المسار المطلوب غير موجود' });
+});
+
+// Global error handler (prevents leaking stack traces or HTML error pages)
+app.use((err, _req, res, _next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'صيغة البيانات المرسلة (JSON) غير صالحة' });
+  }
+  if (err && String(err.message || '').includes('CORS')) {
+    return res.status(403).json({ error: 'الوصول من هذا النطاق غير مسموح به' });
+  }
+  console.error('Unhandled API Error:', err?.message || err);
+  res.status(err?.status || 500).json({ error: 'حدث خطأ داخلي في الخادم' });
+});
+
+// Start Server immediately so Vite proxy always connects
+const server = app.listen(PORT, () => {
+  console.log(`ASDCO Procurement & Contracts Backend Server running on http://localhost:${PORT}`);
+});
+
+// Graceful shutdown
+const shutdown = (signal) => {
+  console.log(`Received ${signal}. Closing server gracefully...`);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 5000).unref();
+};
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
 // Connect to Database strictly with Microsoft SQL Server
-connectDb().catch(err => {
-  console.warn('⚠️ سيرفر التطبيق يعمل وجارٍ محاولة ربط قاعدة بيانات SQL Server...');
+connectDb().catch(() => {
+  console.warn('سيرفر التطبيق يعمل وجارٍ محاولة ربط قاعدة بيانات SQL Server...');
 });

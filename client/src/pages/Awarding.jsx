@@ -1,3 +1,4 @@
+import { CURRENT_FISCAL_YEAR } from '../utils/fiscalYear';
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { Printer, Pencil, CheckCircle2, FileCheck, Calculator } from 'lucide-react';
@@ -232,7 +233,7 @@ export default function Awarding() {
     <div className="space-y-6" dir="rtl">
       {/* Page Title */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
-        <h2 className="text-xl font-black text-slate-800 flex items-center gap-2">
+        <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
           <FileCheck className="w-6 h-6 text-sky-600" />
           <span>الإسناد</span>
         </h2>
@@ -242,16 +243,16 @@ export default function Awarding() {
       </div>
 
       {statusMessage && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold px-4 py-3 rounded-2xl no-print flex items-center justify-between">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold px-4 py-3 rounded-lg no-print flex items-center justify-between">
           <span>{statusMessage}</span>
           <button type="button" onClick={() => setStatusMessage('')} className="text-emerald-700 underline text-[11px]">إغلاق</button>
         </div>
       )}
 
       {/* ==================== FIRST HALF: Operations Completed from Evaluation ==================== */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden no-print">
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden no-print">
         <div className="p-5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-black text-slate-800 text-base">العمليات المنتهية من البت</h3>
+          <h3 className="font-bold text-slate-800 text-base">العمليات المنتهية من البت</h3>
           <span className="text-xs bg-sky-100 text-sky-800 px-3 py-1 rounded-xl font-mono font-bold">
             العدد: {tenders.length}
           </span>
@@ -263,7 +264,7 @@ export default function Awarding() {
               لا توجد عمليات منتهية من البت حالياً.
             </div>
           ) : (
-            <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
@@ -308,25 +309,25 @@ export default function Awarding() {
           {selectedTender && (
             <div className="pt-2 space-y-2">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-2xl">
+                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-lg">
                   <div className="text-[11px] text-slate-500">رقم العملية</div>
                   <div className="font-mono font-bold text-slate-800 mt-0.5">{selectedTender.TenderNumber}</div>
                 </div>
-                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-2xl">
+                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-lg">
                   <div className="text-[11px] text-slate-500">نوع العملية</div>
                   <div className="font-bold text-slate-800 mt-0.5">{opType}</div>
                 </div>
-                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-2xl">
+                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-lg">
                   <div className="text-[11px] text-slate-500">الجهة الطالبة</div>
                   <div className="font-bold text-slate-800 mt-0.5">{selectedTender.RequestingDepartment || '—'}</div>
                 </div>
-                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-2xl">
+                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-lg">
                   <div className="text-[11px] text-slate-500">إجمالي الترسية</div>
                   <div className="font-mono font-bold text-emerald-700 mt-0.5">{(parseFloat(awardedAmount) || 0).toLocaleString()} ج.م</div>
                 </div>
               </div>
               {selectedTender.CommitteeRecommendation && (
-                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-2xl text-xs">
+                <div className="border border-slate-200 bg-slate-50/70 p-3 rounded-lg text-xs">
                   <span className="font-bold text-slate-700">توصية لجنة البت: </span>
                   <span className="text-slate-700">{selectedTender.CommitteeRecommendation}</span>
                 </div>
@@ -341,11 +342,11 @@ export default function Awarding() {
         <form onSubmit={handleIssueAwarding} className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start no-print">
             {/* Main Form Column (lg:col-span-2 like Tenders.jsx) */}
-            <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="lg:col-span-2 bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-black text-slate-800 text-base">بيانات الإسناد والتأمين النهائي</h3>
+                <h3 className="font-bold text-slate-800 text-base">بيانات الإسناد والتأمين النهائي</h3>
                 <span className="text-xs bg-sky-100 text-sky-800 px-3 py-1 rounded-xl font-mono font-bold">
-                  العام المالي {selectedTender.FiscalYear || '2025/2026'}
+                  العام المالي {selectedTender.FiscalYear || CURRENT_FISCAL_YEAR}
                 </span>
               </div>
 
@@ -414,7 +415,7 @@ export default function Awarding() {
                     </button>
 
                     {showReservationChoices && (
-                      <div className="border border-sky-200 rounded-2xl p-3 bg-sky-50/40 space-y-2.5">
+                      <div className="border border-sky-200 rounded-lg p-3 bg-sky-50/40 space-y-2.5">
                         <div className="flex items-center gap-4 text-xs">
                           <label className="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
                             <input
@@ -484,7 +485,7 @@ export default function Awarding() {
 
                     {/* Conditional payment method fields per PDF */}
                     {finalGuaranteePaymentMethod === 'نقداً' && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50/70 border border-slate-200 p-4 rounded-2xl text-xs">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50/70 border border-slate-200 p-4 rounded-lg text-xs">
                         <div>
                           <label className="block text-[11px] font-bold text-slate-600 mb-1">رقم القسيمة</label>
                           <input type="text" value={fgReceiptNo} onChange={e => setFgReceiptNo(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white" />
@@ -497,7 +498,7 @@ export default function Awarding() {
                     )}
 
                     {finalGuaranteePaymentMethod === 'بشيك' && (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50/70 border border-slate-200 p-4 rounded-2xl text-xs">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50/70 border border-slate-200 p-4 rounded-lg text-xs">
                         <div>
                           <label className="block text-[11px] font-bold text-slate-600 mb-1">رقم الشيك</label>
                           <input type="text" value={fgCheckNo} onChange={e => setFgCheckNo(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white" />
@@ -514,7 +515,7 @@ export default function Awarding() {
                     )}
 
                     {finalGuaranteePaymentMethod === 'تطبيق انستاباى' && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50/70 border border-slate-200 p-4 rounded-2xl text-xs">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50/70 border border-slate-200 p-4 rounded-lg text-xs">
                         <div>
                           <label className="block text-[11px] font-bold text-slate-600 mb-1">رقم المرجع</label>
                           <input type="text" value={instaPayRef} onChange={e => setInstaPayRef(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white" />
@@ -527,7 +528,7 @@ export default function Awarding() {
                     )}
 
                     {finalGuaranteePaymentMethod === 'خطاب ضمان' && (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50/70 border border-slate-200 p-4 rounded-2xl text-xs">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50/70 border border-slate-200 p-4 rounded-lg text-xs">
                         <div>
                           <label className="block text-[11px] font-bold text-slate-600 mb-1">رقم خطاب الضمان</label>
                           <input type="text" value={fgLetterNo} onChange={e => setFgLetterNo(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white" />
@@ -552,7 +553,7 @@ export default function Awarding() {
                     )}
 
                     {finalGuaranteePaymentMethod === 'خصم من المستحقات' && (
-                      <div className="bg-slate-50/70 border border-slate-200 p-4 rounded-2xl text-xs">
+                      <div className="bg-slate-50/70 border border-slate-200 p-4 rounded-lg text-xs">
                         <label className="block text-[11px] font-bold text-slate-600 mb-1">مصدر المذكرة (الجهة الطالبة)</label>
                         <input
                           type="text"
@@ -580,7 +581,7 @@ export default function Awarding() {
 
             {/* Right Sticky Calculator Column (Exact match to Tenders.jsx) */}
             <div className="lg:col-span-1">
-              <div className="bg-slate-900 text-white p-5 rounded-3xl shadow-xl border border-slate-800 space-y-4 sticky top-6">
+              <div className="bg-slate-900 text-white p-5 rounded-lg shadow-md border border-slate-800 space-y-4 sticky top-6">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                   <div className="flex items-center gap-2 font-bold text-sm text-sky-400">
                     <Calculator className="w-4 h-4" />
@@ -645,9 +646,9 @@ export default function Awarding() {
                   </div>
                 </div>
 
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 text-center space-y-1.5">
+                <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 text-center space-y-1.5">
                   <div className="text-[11px] text-slate-400">إجمالي الاستقطاعات والدمغات</div>
-                  <div className="text-xl font-mono font-black text-rose-400">
+                  <div className="text-xl font-mono font-bold text-rose-400">
                     {deductionsCalc.totalDeductions?.toLocaleString()} ج.م
                   </div>
                   <div className="text-xs text-slate-400 pt-2 border-t border-slate-800">
@@ -761,7 +762,7 @@ export default function Awarding() {
                               تحويل تأمين إبتدائي إلي تأمين نهائي للمورد / <strong>{selectedWinner?.CompanyName || '....................'}</strong>
                             </div>
                             <div className="mt-1">
-                              وذلك للمناقصة العامة / ممارسة عامة / ممارسة محدودة / ممارسة محلية / أمر مباشر رقم ({selectedTender.TenderNumber}) لسنة {selectedTender.FiscalYear || '2025/2026'} لعملية {selectedTender.OperationName || selectedTender.TenderName}
+                              وذلك للمناقصة العامة / ممارسة عامة / ممارسة محدودة / ممارسة محلية / أمر مباشر رقم ({selectedTender.TenderNumber}) لسنة {selectedTender.FiscalYear || CURRENT_FISCAL_YEAR} لعملية {selectedTender.OperationName || selectedTender.TenderName}
                             </div>
                             <div className="mt-2">
                               بموجب القسيمة رقم (<strong className="font-mono">{fgReceiptNo || fgCheckNo || instaPayRef || directiveReceiptNo || '................'}</strong>) بقيمة إجمالية قدرها (<strong className="font-mono">{(initialGuaranteeAmount > 0 ? initialGuaranteeAmount : finalGuaranteeAmount).toLocaleString()} ج.م</strong>) بتاريخ (<strong className="font-mono">{fgPaymentDate || directiveReceiptDate || directiveDate || '................'}</strong>)

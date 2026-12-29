@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   Users, Search, PlusCircle, ChevronDown, ChevronUp, Package, HardHat,
@@ -29,8 +29,8 @@ const errMsg = (e) => e.response?.data?.error || e.message;
 /* ------------------------------------------------------------------ */
 function Modal({ title, onClose, children }) {
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto" dir="rtl">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+      <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-lg space-y-4 max-h-[90vh] overflow-y-auto" dir="rtl">
         <div className="flex items-center justify-between border-b pb-3">
           <h3 className="text-base font-bold text-slate-800">{title}</h3>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
@@ -563,7 +563,7 @@ export default function VendorRegistry() {
       {/* الداشبورد: مستطيلين - الضغط على أي واحد بيختار القسم */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <button onClick={() => setMode('supply')}
-          className={`text-right rounded-2xl border-2 p-4 transition-all ${mode === 'supply' ? 'border-sky-500 bg-sky-50 ring-4 ring-sky-100' : 'border-slate-200 bg-white hover:border-sky-300'}`}>
+          className={`text-right rounded-lg border-2 p-4 transition-all ${mode === 'supply' ? 'border-sky-500 bg-sky-50 ring-4 ring-sky-100' : 'border-slate-200 bg-white hover:border-sky-300'}`}>
           <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><Package className="w-5 h-5 text-sky-600" />التوريدات</div>
           <div className="grid grid-cols-3 gap-2">
             <StatCard icon={Layers} label="المجموعات" value={stats.supply.groups} tone="bg-white border-sky-200 text-sky-800" />
@@ -573,7 +573,7 @@ export default function VendorRegistry() {
         </button>
 
         <button onClick={() => setMode('contracts')}
-          className={`text-right rounded-2xl border-2 p-4 transition-all ${mode === 'contracts' ? 'border-sky-600 bg-sky-50 ring-4 ring-sky-100' : 'border-slate-200 bg-white hover:border-sky-300'}`}>
+          className={`text-right rounded-lg border-2 p-4 transition-all ${mode === 'contracts' ? 'border-sky-600 bg-sky-50 ring-4 ring-sky-100' : 'border-slate-200 bg-white hover:border-sky-300'}`}>
           <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><HardHat className="w-5 h-5 text-sky-700" />التعاقدات</div>
           <div className="grid grid-cols-4 gap-2">
             <StatCard icon={Layers} label="المجموعات" value={stats.contracts.groups} tone="bg-white border-sky-200 text-slate-800" />
@@ -585,7 +585,7 @@ export default function VendorRegistry() {
       </div>
 
       {/* شريط الأدوات */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
         <div className="relative w-full md:w-80">
           <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث باسم المجموعة أو الشركة..."
@@ -605,7 +605,7 @@ export default function VendorRegistry() {
       </div>
 
       {/* القائمة */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
         {mode === 'supply' ? renderSupply() : renderContracts()}
       </div>
 

@@ -13,107 +13,137 @@ import {
   Archive,
   ShieldCheck,
   UserCog,
-  FolderArchive
+  FolderArchive,
+  Settings
 } from 'lucide-react';
+import {
+  CURRENT_FISCAL_YEAR_DISPLAY,
+  CURRENT_FISCAL_YEAR_SHORT,
+  CURRENT_FISCAL_YEAR_END
+} from '../utils/fiscalYear';
 
-export default function Sidebar() {
+const ROLE_LABELS = {
+  IT: 'مسؤول IT',
+  Admin: 'المشرف العام',
+  TenderOfficer: 'مسؤول الطرح',
+  CommitteeMember: 'لجنة البت والتفريغ',
+  FinancialAuditor: 'المراجع المالي',
+  VendorManager: 'مسؤول الموردين',
+  Auditor: 'المراجع الرقابي',
+};
+
+export default function Sidebar({ mobileOpen = false, onClose }) {
   const { user } = useAuth();
 
   const workflowItems = [
-    { to: '/needs-request', label: 'طلب الاحتياج والاعتماد', icon: ClipboardList, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
+    { to: '/needs-request', label: 'طلب الاحتياج والاعتماد', icon: ClipboardList, roles: ['IT', 'Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
   ];
 
   const mainNavItems = [
-    { to: '/', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
-    { to: '/tenders', label: 'الطرح وكراسة الشروط', icon: FileSpreadsheet, roles: ['Admin', 'TenderOfficer'] },
-    { to: '/envelope-opening', label: 'فض المظاريف والتفريغ', icon: FolderOpen, roles: ['Admin', 'CommitteeMember'] },
-    { to: '/evaluation', label: 'البت الفني والمالي', icon: CheckCircle2, roles: ['Admin', 'CommitteeMember'] },
-    { to: '/awarding', label: 'أوامر الإسناد والترسية', icon: FileCheck, roles: ['Admin', 'FinancialAuditor'] },
-    { to: '/vendors', label: 'سجل الموردين والمقاولين', icon: Users, roles: ['Admin', 'VendorManager'] },
-    { to: '/sub-files', label: 'توزيع وأرشفة الملفات', icon: FolderArchive, roles: ['Admin', 'TenderOfficer', 'FinancialAuditor'] },
-    { to: '/reports', label: 'النماذج والتقارير الرسمية', icon: Printer, roles: ['Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
-    { to: '/archive', label: 'الأرشيف وسلة المحذوفات', icon: Archive, roles: ['Admin', 'Auditor'] },
-    { to: '/audit-trail', label: 'سجل النشاط والرقابة', icon: ShieldCheck, roles: ['Admin', 'Auditor'] },
-    { to: '/users', label: 'إدارة المستخدمين والصلاحيات', icon: UserCog, roles: ['Admin'] },
+    { to: '/tenders', label: 'الطرح وكراسة الشروط', icon: FileSpreadsheet, roles: ['IT', 'Admin', 'TenderOfficer'] },
+    { to: '/envelope-opening', label: 'فض المظاريف والتفريغ', icon: FolderOpen, roles: ['IT', 'Admin', 'CommitteeMember'] },
+    { to: '/evaluation', label: 'البت الفني والمالي', icon: CheckCircle2, roles: ['IT', 'Admin', 'CommitteeMember'] },
+    { to: '/awarding', label: 'أوامر الإسناد والترسية', icon: FileCheck, roles: ['IT', 'Admin', 'FinancialAuditor'] },
+    { to: '/vendors', label: 'سجل الموردين والمقاولين', icon: Users, roles: ['IT', 'Admin', 'VendorManager'] },
+    { to: '/sub-files', label: 'توزيع وأرشفة الملفات', icon: FolderArchive, roles: ['IT', 'Admin', 'TenderOfficer', 'FinancialAuditor'] },
+  ];
+
+  const adminNavItems = [
+    { to: '/reports', label: 'النماذج والتقارير الرسمية', icon: Printer, roles: ['IT', 'Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
+    { to: '/archive', label: 'الأرشيف وسلة المحذوفات', icon: Archive, roles: ['IT'] },
+    { to: '/audit-trail', label: 'متابعة الحركة والرقابة', icon: ShieldCheck, roles: ['IT'] },
+    { to: '/users', label: 'إدارة المستخدمين والصلاحيات', icon: UserCog, roles: ['IT', 'Admin'] },
+    { to: '/settings', label: 'الإعدادات الشخصية', icon: Settings, roles: ['IT', 'Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'] },
   ];
 
   const filterByRole = (items) => {
-    if (user?.role === 'Admin') return items;
+    if (user?.role === 'IT') return items;
     return items.filter(item => item.roles.includes(user?.role));
   };
 
   const navLinkClass = ({ isActive }) =>
-    `flex items-center gap-3 px-3.5 py-2.5 rounded-lg font-medium text-xs transition-colors duration-150 ${
+    `flex items-center gap-2.5 px-3 py-2 rounded text-[13px] transition-colors duration-100 border-r-[3px] ${
       isActive
-        ? 'bg-sky-700 text-white font-bold border-r-4 border-sky-300'
-        : 'text-slate-300 hover:text-white hover:bg-slate-800'
+        ? 'bg-[#173b5c] text-white font-semibold border-sky-300'
+        : 'text-slate-300 border-transparent hover:text-white hover:bg-white/[0.06] font-normal'
     }`;
 
-  return (
-    <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0 min-h-[calc(100vh-61px)] no-print shadow-xl">
-      
-      {/* Fiscal Year & Role Indicator */}
-      <div className="p-4 border-b border-slate-800 bg-slate-950/50">
-        <div className="text-[11px] text-slate-400 font-semibold mb-1">العام المالي المعتمد:</div>
-        <div className="text-sm font-bold text-sky-400 flex items-center justify-between mb-2">
-          <span>2025 / 2026</span>
-          <span className="text-[10px] bg-sky-950 text-sky-300 border border-sky-800 px-2 py-0.5 rounded-full font-mono">
-            ينتهي في 6/30
+  const renderSection = (title, items) => {
+    const visible = filterByRole(items);
+    if (visible.length === 0) return null;
+    return (
+      <div className="pt-4">
+        <div className="px-3 pb-1.5 text-[11px] font-medium text-slate-400">
+          {title}
+        </div>
+        <div className="space-y-0.5">
+          {visible.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink key={item.to} to={item.to} className={navLinkClass} onClick={onClose}>
+                <Icon className="w-4 h-4 shrink-0 opacity-80" strokeWidth={1.75} />
+                <span className="truncate">{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const sidebarBody = (
+    <aside className="w-60 bg-[#0f2942] text-slate-300 flex flex-col shrink-0 h-full min-h-[calc(100vh-56px)] no-print border-l border-[#0a1c2e]">
+      {/* Fiscal Year Block */}
+      <div className="px-4 py-3.5 border-b border-white/10">
+        <div className="flex items-center justify-between text-xs mb-1">
+          <span className="text-slate-400">العام المالي</span>
+          <span className="font-semibold text-white tabular-nums">
+            {CURRENT_FISCAL_YEAR_SHORT} <span className="text-[11px] font-normal text-slate-300">({CURRENT_FISCAL_YEAR_DISPLAY})</span>
           </span>
         </div>
-        <div className="text-[10px] bg-slate-800/80 text-slate-300 p-1.5 rounded-lg border border-slate-700/60 truncate">
-          الصلاحية: <span className="font-bold text-sky-300">{user?.role || 'زائر'}</span>
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="text-slate-400">الدور الوظيفي</span>
+          <span className="text-sky-200 font-medium truncate max-w-[120px]">
+            {ROLE_LABELS[user?.role] || 'زائر'}
+          </span>
         </div>
       </div>
 
       {/* Navigation */}
-      <nav className="p-3 space-y-1 flex-1 overflow-y-auto">
-        
-        {/* Dashboard */}
-        <NavLink to="/" end className={navLinkClass}>
-          <LayoutDashboard className="w-4 h-4 shrink-0" />
-          <span>لوحة التحكم والمتابعة</span>
+      <nav className="p-2.5 flex-1 overflow-y-auto">
+        <NavLink to="/" end className={navLinkClass} onClick={onClose}>
+          <LayoutDashboard className="w-4 h-4 shrink-0 opacity-80" strokeWidth={1.75} />
+          <span>لوحة المتابعة</span>
         </NavLink>
 
-        {/* Workflow Section */}
-        {filterByRole(workflowItems).length > 0 && (
-          <>
-            <div className="pt-3 pb-1 px-1">
-              <div className="text-[10px] font-bold text-slate-400 tracking-wide flex items-center gap-1.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-sky-400"></div>
-                دورة الطلب والاعتماد
-              </div>
-            </div>
-            {filterByRole(workflowItems).map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink key={item.to} to={item.to} className={navLinkClass}>
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </>
-        )}
-
-        {/* Main Procurement Cycle */}
-        <div className="pt-3 pb-1 px-1">
-          <div className="text-[10px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
-            <div className="w-1.5 h-1.5 rounded-full bg-sky-400"></div>
-            الدورة المستندية
-          </div>
-        </div>
-        {filterByRole(mainNavItems.filter(i => i.to !== '/')).map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink key={item.to} to={item.to} className={navLinkClass}>
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{item.label}</span>
-            </NavLink>
-          );
-        })}
+        {renderSection('الطلبات والاعتماد', workflowItems)}
+        {renderSection('الدورة المستندية', mainNavItems)}
+        {renderSection('التقارير والرقابة', adminNavItems)}
       </nav>
 
+      {/* Footer note */}
+      <div className="px-4 py-3 border-t border-white/10 text-[11px] text-slate-400">
+        نهاية العام المالي: <span className="tabular-nums text-slate-300">{CURRENT_FISCAL_YEAR_END}</span>
+      </div>
     </aside>
+  );
+
+  return (
+    <>
+      {/* Desktop persistent sidebar */}
+      <div className="hidden lg:block shrink-0">{sidebarBody}</div>
+
+      {/* Mobile / Tablet slide-over drawer */}
+      {mobileOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-40 bg-slate-950/50 flex no-print modal-backdrop"
+          onClick={onClose}
+        >
+          <div className="h-full max-h-screen overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
+            {sidebarBody}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

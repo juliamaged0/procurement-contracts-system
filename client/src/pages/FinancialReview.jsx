@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect } from 'react';
+import { CURRENT_FISCAL_YEAR } from '../utils/fiscalYear';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -49,7 +50,7 @@ function getApprovalAuthority(method, amount) {
 
 function WorkflowBar({ currentStep }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
       <div className="flex items-center gap-2">
         {WORKFLOW_STEPS.map((s, idx) => (
           <React.Fragment key={s.step}>
@@ -58,7 +59,7 @@ function WorkflowBar({ currentStep }) {
               s.step === currentStep ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/30' :
               'bg-slate-50 text-slate-400 border border-slate-200'
             }`}>
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
+              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                 s.step < currentStep ? 'bg-slate-300 text-slate-500' :
                 s.step === currentStep ? 'bg-white text-emerald-600' :
                 'bg-slate-200 text-slate-400'
@@ -97,7 +98,7 @@ export default function FinancialReview() {
     constructionDivision: '',
     constructionCategory: '',
     financialNotes: '',
-    fiscalYear: '2025/2026',
+    fiscalYear: CURRENT_FISCAL_YEAR,
   });
 
   const [operationItems, setOperationItems] = useState([
@@ -117,7 +118,7 @@ export default function FinancialReview() {
 
   const handleSelectRequest = (req) => {
     setSelectedRequest(req);
-    setForm(prev => ({ ...prev, estimatedValue: req.EstimatedValue || '', fiscalYear: req.FiscalYear || '2025/2026' }));
+    setForm(prev => ({ ...prev, estimatedValue: req.EstimatedValue || '', fiscalYear: req.FiscalYear || CURRENT_FISCAL_YEAR }));
     setSuccess(''); setError('');
   };
 
@@ -175,7 +176,7 @@ export default function FinancialReview() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-500 flex items-center justify-center shadow-md">
+          <div className="w-11 h-11 rounded-xl bg-emerald-700 flex items-center justify-center shadow-md">
             <DollarSign className="w-6 h-6 text-white" />
           </div>
           <div>
@@ -205,7 +206,7 @@ export default function FinancialReview() {
       <div className="grid grid-cols-3 gap-5">
         {/* Left: Pending list */}
         <div className="col-span-1">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
             <div className="p-4 border-b border-slate-100 bg-slate-50">
               <h2 className="font-bold text-slate-700 text-sm flex items-center gap-2"><Bell className="w-4 h-4 text-amber-500" /> الطلبات الواردة</h2>
             </div>
@@ -234,14 +235,14 @@ export default function FinancialReview() {
         {/* Right: Form */}
         <div className="col-span-2">
           {!selectedRequest ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-12 text-center">
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-12 text-center">
               <Eye className="w-10 h-10 text-slate-300 mx-auto mb-3" />
               <p className="text-slate-400 text-sm">اختر طلباً من القائمة لبدء المراجعة المالية</p>
             </div>
           ) : (
             <form onSubmit={handleSubmitFinancialReview} className="space-y-5">
               {/* Request info read-only */}
-              <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div className="bg-slate-50 rounded-lg border border-slate-200 p-5 space-y-3">
                 <h3 className="font-bold text-slate-700 text-sm flex items-center gap-2 mb-3"><Eye className="w-4 h-4 text-slate-500" /> بيانات الطلب (للاطلاع فقط)</h3>
                 <div className="grid grid-cols-2 gap-2.5">
                   {[
@@ -272,18 +273,18 @@ export default function FinancialReview() {
               </div>
 
               {/* Financial data */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5 space-y-4">
                 <h3 className="font-bold text-slate-700 text-sm flex items-center gap-2"><DollarSign className="w-4 h-4 text-emerald-500" /> البيانات المالية</h3>
 
                 {/* Preview band */}
-                <div className="flex items-center gap-4 p-4 bg-gradient-to-l from-emerald-50 to-teal-50 rounded-xl border border-emerald-200">
+                <div className="flex items-center gap-4 p-4 bg-emerald-50 rounded-xl border border-emerald-200">
                   <div className="text-center">
                     <div className="text-[10px] text-slate-500 font-bold mb-1">رمز العملية</div>
-                    <div className="text-2xl font-black text-emerald-700 font-mono leading-none">{computedSymbol}</div>
+                    <div className="text-2xl font-bold text-emerald-700 font-mono leading-none">{computedSymbol}</div>
                   </div>
                   <div className="flex-1 text-center">
                     <div className="text-[10px] text-slate-500 font-bold mb-1">رقم العملية (يتولد تلقائياً)</div>
-                    <div className="text-sm font-black text-slate-700">س / {form.fiscalYear} / {computedSymbol}</div>
+                    <div className="text-sm font-bold text-slate-700">س / {form.fiscalYear} / {computedSymbol}</div>
                   </div>
                   <div className="text-center">
                     <div className="text-[10px] text-slate-500 font-bold mb-1">السلطة المختصة</div>

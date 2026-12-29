@@ -8,17 +8,17 @@ export default {
     extend: {
       colors: {
         brand: {
-          50: '#f0f9ff',
-          100: '#e0f2fe',
-          500: '#0284c7',
-          600: '#0369a1',
-          700: '#075985',
-          800: '#074e70',
-          900: '#0c4a6e',
+          50: '#f0f5f9',
+          100: '#dce7f0',
+          500: '#1b5a8a',
+          600: '#144972',
+          700: '#0f3a5c',
+          800: '#0f2942',
+          900: '#0a1c2e',
         }
       },
       fontFamily: {
-        arabic: ['Cairo', 'Segoe UI', 'Tahoma', 'Geneva', 'sans-serif']
+        arabic: ['"Readex Pro"', 'Cairo', 'Segoe UI', 'Tahoma', 'Arial', 'sans-serif']
       }
     },
   },

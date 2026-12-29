@@ -18,6 +18,7 @@ const UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'contractor-docs');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const ALLOWED = ['application/pdf', 'image/jpeg', 'image/png'];
+const ALLOWED_EXTS = new Set(['.pdf', '.jpg', '.jpeg', '.png']);
 
 let upload;
 try {
@@ -29,8 +30,13 @@ try {
         cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname).toLowerCase()}`),
     }),
     limits: { fileSize: 10 * 1024 * 1024, files: 10 },
-    fileFilter: (_req, file, cb) =>
-      ALLOWED.includes(file.mimetype) ? cb(null, true) : cb(new Error('مسموح فقط بملفات PDF أو صور JPG/PNG')),
+    fileFilter: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      if (ALLOWED.includes(file.mimetype) && ALLOWED_EXTS.has(ext)) {
+        return cb(null, true);
+      }
+      return cb(new Error('مسموح فقط بملفات PDF أو صور JPG/PNG'));
+    },
   });
 } catch (e) {
   // Graceful fallback dummy if multer is not installed
@@ -52,6 +58,14 @@ const STATUSES = ['GREEN', 'YELLOW', 'RED'];
 const cleanupFiles = (files = []) => files.forEach((f) => fs.unlink(f.path, () => {}));
 const fixName = (n) => Buffer.from(n, 'latin1').toString('utf8'); // multer بيقرا الأسماء العربي latin1
 const rows = (r) => (Array.isArray(r) ? r : r?.recordset || []);
+
+// Restrict all write/mutation endpoints in Registry to VendorManager, Admin, or IT
+router.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  const role = req.user?.Role;
+  if (role === 'IT' || role === 'Admin' || role === 'VendorManager') return next();
+  return res.status(403).json({ error: 'ليس لديك صلاحية تعديل سجل الموردين والمقاولين' });
+});
 
 /* =====================================================================
    التوريدات
@@ -85,11 +99,19 @@ router.post('/supply/groups/:id/vendors', wrap(async (req, res) => {
   if (!STATUSES.includes(status)) return res.status(400).json({ error: 'الحالة غير صحيحة' });
   if (status === 'RED' && !blacklistReason?.trim()) return res.status(400).json({ error: 'سبب الشطب مطلوب' });
 
+  const gid = parseInt(req.params.id, 10);
+  const cleanName = companyName.trim();
+  const dup = rows(await query(
+    'SELECT 1 AS x FROM Reg_SupplyVendors WHERE GroupId = @g AND LOWER(LTRIM(RTRIM(CompanyName))) = LOWER(@n)',
+    { g: gid, n: cleanName }
+  ));
+  if (dup.length) return res.status(409).json({ error: `الشركة (${cleanName}) مسجلة بالفعل في هذه المجموعة.` });
+
   await query(
     `INSERT INTO Reg_SupplyVendors (GroupId, CompanyName, Address, Phone, Status, BlacklistReason)
      VALUES (@g, @n, @a, @p, @s, @r)`,
     {
-      g: parseInt(req.params.id), n: companyName.trim(), a: address || null, p: phone || null,
+      g: gid, n: cleanName, a: address || null, p: phone || null,
       s: status, r: status === 'RED' ? blacklistReason.trim() : null,
     });
   res.json({ ok: true });
@@ -170,6 +192,12 @@ router.post('/contracts/subgroups/:id/contractors', (req, res) => {
       if (!STATUSES.includes(b.status)) return fail(400, 'الحالة غير صحيحة');
       if (b.status === 'RED' && !(b.blacklistReason || '').trim()) return fail(400, 'سبب الشطب مطلوب');
 
+      const dupCon = rows(await query(
+        'SELECT 1 AS x FROM Reg_Contractors WHERE SubGroupId = @sg AND LOWER(LTRIM(RTRIM(CompanyName))) = LOWER(@n)',
+        { sg: subId, n: name }
+      ));
+      if (dupCon.length) return fail(409, `المقاول (${name}) مسجل بالفعل في هذه المجموعة الفرعية.`);
+
       const g = rows(await query(
         `SELECT g.RequirementType FROM Reg_ContractSubGroups s
          JOIN Reg_ContractGroups g ON g.GroupId = s.GroupId WHERE s.SubGroupId=@id`, { id: subId }));
@@ -242,10 +270,17 @@ router.patch('/contracts/contractors/:id/status', wrap(async (req, res) => {
 
 /* تحميل / عرض مستند */
 router.get('/documents/:docId', wrap(async (req, res) => {
+  const docId = parseInt(req.params.docId, 10);
+  if (!docId || isNaN(docId)) return res.status(400).json({ error: 'معرف المستند غير صالح' });
   const r = rows(await query(
-    'SELECT FileName, FilePath FROM Reg_ContractorDocuments WHERE DocId=@id', { id: parseInt(req.params.docId) }));
+    'SELECT FileName, FilePath FROM Reg_ContractorDocuments WHERE DocId=@id', { id: docId }));
   if (!r.length) return res.status(404).json({ error: 'المستند غير موجود' });
-  res.download(r[0].FilePath, r[0].FileName);
+  const resolved = path.resolve(r[0].FilePath);
+  const uploadRoot = path.resolve(UPLOAD_DIR);
+  if (!resolved.startsWith(uploadRoot + path.sep) || !fs.existsSync(resolved)) {
+    return res.status(404).json({ error: 'ملف المستند غير متاح' });
+  }
+  res.download(resolved, path.basename(r[0].FileName || 'document.pdf'));
 }));
 
 module.exports = router;

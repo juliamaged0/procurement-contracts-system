@@ -472,6 +472,50 @@ async function ensureSchemaUpToDate() {
           SELECT CategoryId, CategoryName FROM SupplyCategories;
         `);
       }
+
+      // Ensure Users.Role CHECK constraint allows 'IT' and seed default it_user (password: '1')
+      try {
+        const ckRows = await pool.request().query(`
+          SELECT cc.name, cc.definition
+          FROM sys.check_constraints cc
+          WHERE cc.parent_object_id = OBJECT_ID('Users') AND cc.definition LIKE '%Role%'
+        `);
+        for (const ck of ckRows.recordset) {
+          if (!ck.definition.includes("'IT'")) {
+            await pool.request().query(`ALTER TABLE Users DROP CONSTRAINT [${ck.name}];`);
+            await pool.request().query(`
+              ALTER TABLE Users ADD CONSTRAINT CK_Users_Role_Extended
+              CHECK (Role IN ('IT', 'Admin', 'TenderOfficer', 'CommitteeMember', 'FinancialAuditor', 'VendorManager', 'Auditor'));
+            `);
+          }
+        }
+        const itCheck = await pool.request().query("SELECT UserId FROM Users WHERE Username = 'it_user'");
+        if (itCheck.recordset.length === 0) {
+          const bcrypt = require('bcryptjs');
+          const itHash = await bcrypt.hash('1', 10);
+          await pool.request()
+            .input('hash', itHash)
+            .query(`
+              INSERT INTO Users (Username, PasswordHash, FullName, Role, Department, IsActive)
+              VALUES ('it_user', @hash, N'مسؤول تقنية المعلومات (IT)', 'IT', N'إدارة نظم المعلومات والتحول الرقمي', 1)
+            `);
+        }
+
+        // Ensure UserNotificationReads table exists for cross-device synced notification state
+        await pool.request().query(`
+          IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'UserNotificationReads')
+          BEGIN
+            CREATE TABLE UserNotificationReads (
+              UserId INT NOT NULL,
+              NotifKey NVARCHAR(150) NOT NULL,
+              ReadAt DATETIME DEFAULT GETDATE(),
+              CONSTRAINT PK_UserNotificationReads PRIMARY KEY (UserId, NotifKey)
+            );
+          END
+        `);
+      } catch (itErr) {
+        // ignore if permissions restrict DDL
+      }
     }
 
     // Auto-repair any existing mojibake in tables

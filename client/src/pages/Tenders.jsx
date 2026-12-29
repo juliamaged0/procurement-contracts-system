@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import { CURRENT_FISCAL_YEAR } from '../utils/fiscalYear';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
 import { 
@@ -102,7 +103,7 @@ export default function Tenders() {
   const [executionDuration, setExecutionDuration] = useState('');
   const [specsAndConditions, setSpecsAndConditions] = useState('');
   const [warehouseBalance, setWarehouseBalance] = useState('');
-  const [fiscalYear, setFiscalYear] = useState('2025/2026');
+  const [fiscalYear, setFiscalYear] = useState(CURRENT_FISCAL_YEAR);
   const [budgetHoldReference, setBudgetHoldReference] = useState('');
   const [reservationType, setReservationType] = useState('موازنة الشركة');
   const [estimatedValue, setEstimatedValue] = useState(0);
@@ -242,7 +243,7 @@ export default function Tenders() {
       setExecutionDuration(targetReq.ExecutionDuration || '');
       setSpecsAndConditions(targetReq.SpecsAndConditions || '');
       setWarehouseBalance(targetReq.WarehouseBalance || '');
-      setFiscalYear(targetReq.FiscalYear || '2025/2026');
+      setFiscalYear(targetReq.FiscalYear || CURRENT_FISCAL_YEAR);
       setBudgetHoldReference(targetReq.BudgetHoldReference || '');
       setReservationType(targetReq.ReservationTypeNew || targetReq.ReservationType || 'موازنة الشركة');
       setEstimatedValue(Number(targetReq.EstimatedValue || 0));
@@ -839,7 +840,7 @@ export default function Tenders() {
       
       {/* Rejected Alert Banner */}
       {rejectedAlert && (
-        <div className="p-4 bg-rose-50 border-2 border-rose-300 rounded-2xl flex items-start justify-between gap-3 text-rose-800 text-xs font-bold animate-fadeIn">
+        <div className="p-4 bg-rose-50 border-2 border-rose-300 rounded-lg flex items-start justify-between gap-3 text-rose-800 text-xs font-bold animate-fadeIn">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <p className="leading-relaxed">{rejectedAlert}</p>
@@ -853,7 +854,7 @@ export default function Tenders() {
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-black text-slate-800 flex items-center gap-2">
+          <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
             <FileSpreadsheet className="w-6 h-6 text-sky-600" />
             <span>شاشة الطرح وكراسة الشروط</span>
           </h2>
@@ -876,7 +877,7 @@ export default function Tenders() {
           </button>
 
           {showNotificationPanel && pendingApprovedRequests.length > 0 && (
-            <div className="absolute top-12 left-0 z-30 bg-white rounded-2xl border border-slate-200 shadow-2xl w-96 overflow-hidden animate-fadeIn">
+            <div className="absolute top-12 left-0 z-30 bg-white rounded-lg border border-slate-200 shadow-lg w-96 overflow-hidden animate-fadeIn">
               <div className="p-4 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
                   <Bell className="w-4 h-4 text-amber-600" />
@@ -927,13 +928,13 @@ export default function Tenders() {
 
         {/* Left Column: Organized Tabbed Form */}
         <div className="lg:col-span-2">
-          <form onSubmit={handleSubmitTender} className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden space-y-0">
+          <form onSubmit={handleSubmitTender} className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden space-y-0">
             
             {/* Top Form Header with Request Selector */}
             <div className="p-5 border-b border-slate-100 bg-slate-50/70 space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
-                  <h3 className="font-black text-slate-800 text-base">إعداد وطرح العملية وكراسة الشروط</h3>
+                  <h3 className="font-bold text-slate-800 text-base">إعداد وطرح العملية وكراسة الشروط</h3>
                 </div>
                 <span className="text-xs bg-sky-100 text-sky-800 px-3 py-1 rounded-xl font-mono font-bold">
                   العام المالي {fiscalYear}
@@ -1132,7 +1133,7 @@ export default function Tenders() {
                   </div>
 
                   {/* Financial & Budget Card */}
-                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3 text-xs">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3 text-xs">
                     <div className="font-bold text-slate-800 flex items-center gap-1.5 border-b pb-2">
                       <Scale className="w-4 h-4 text-emerald-600" />
                       <span>بيانات حجز الموازنة والاعتماد المالي:</span>
@@ -1293,7 +1294,7 @@ export default function Tenders() {
 
                   {/* Public Advertising (if public open tender) */}
                   {!isLimitedMethod && (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-xs">
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
                       <div className="font-bold text-slate-800 flex items-center gap-1.5">
                         <Newspaper className="w-4 h-4 text-sky-600" />
                         <span>بيانات النشر والإعلان بالصحف اليومية (للمناقصات والممارسات العامة):</span>
@@ -1331,12 +1332,12 @@ export default function Tenders() {
                   )}
 
                   {/* Booklet Document Upload (File) */}
-                  <div className="p-4 bg-slate-50 border-2 border-dashed border-sky-300 rounded-2xl space-y-2">
+                  <div className="p-4 bg-slate-50 border-2 border-dashed border-sky-300 rounded-lg space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <FileText className="w-5 h-5 text-sky-600" />
                         <div>
-                          <span className="text-xs font-black text-slate-800">مستند كراسة الشروط والمواصفات</span>
+                          <span className="text-xs font-bold text-slate-800">مستند كراسة الشروط والمواصفات</span>
                         </div>
                       </div>
                       <span className="text-[10px] bg-sky-100 text-sky-800 font-mono px-2 py-0.5 rounded font-bold">
@@ -1411,7 +1412,7 @@ export default function Tenders() {
                 <div className="space-y-6 animate-fadeIn">
                   
                   {/* Top Controls: Evaluation Method & Split Awarding */}
-                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3 text-xs">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3 text-xs">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div>
                         <label className="block font-bold text-slate-700 mb-1">أسلوب التقييم والبت الفني *</label>
@@ -1475,7 +1476,7 @@ export default function Tenders() {
 
                   {/* Items List Header */}
                   <div className="flex items-center justify-between border-b pb-2">
-                    <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                       <Layers className="w-4 h-4 text-sky-600" />
                       <span>بنود العملية والمقايسة ({items.length} بنود)</span>
                     </h4>
@@ -1498,7 +1499,7 @@ export default function Tenders() {
                       return (
                         <div 
                           key={it.id || idx} 
-                          className={`rounded-2xl border transition-all ${
+                          className={`rounded-lg border transition-all ${
                             isExpanded ? 'border-sky-400 bg-white shadow-md' : 'border-slate-200 bg-slate-50/80 hover:bg-white'
                           }`}
                         >
@@ -1624,7 +1625,7 @@ export default function Tenders() {
 
                               {/* DETAILED CRITERIA & SUB-OPTIONS RUBRIC (For Points System) */}
                               {evaluationMethod === 'نظام نقاط' && (
-                                <div className="p-4 bg-sky-50/50 border border-sky-200 rounded-2xl space-y-4">
+                                <div className="p-4 bg-sky-50/50 border border-sky-200 rounded-lg space-y-4">
                                   <div className="flex items-center justify-between flex-wrap gap-2 border-b border-sky-200 pb-2">
                                     <div className="flex items-center gap-1.5 text-slate-900 font-bold">
                                       <Award className="w-4 h-4 text-sky-800" />
@@ -1828,7 +1829,7 @@ export default function Tenders() {
                     ) : (
                       <button
                         type="submit"
-                        className="px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-black shadow-md flex items-center gap-2"
+                        className="px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-2"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         <span>اعتماد وطرح العملية وتوليد الكراسة</span>
@@ -1847,20 +1848,20 @@ export default function Tenders() {
                   
                   {/* Quorum Status Box */}
                   {invitedVendors.length < 3 ? (
-                    <div className="p-4 bg-rose-50 border-2 border-rose-300 rounded-2xl text-rose-900 text-xs flex items-start gap-3">
+                    <div className="p-4 bg-rose-50 border-2 border-rose-300 rounded-lg text-rose-900 text-xs flex items-start gap-3">
                       <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
                       <div>
-                        <div className="font-black text-sm text-rose-950">النصاب القانوني غير مكتمل! (أقل من 3 شركات)</div>
+                        <div className="font-bold text-sm text-rose-950">النصاب القانوني غير مكتمل! (أقل من 3 شركات)</div>
                         <p className="text-[11px] text-rose-800 mt-1 leading-relaxed">
                           تنص المادتان (18) و (19) من القانون رقم 182 لسنة 2018 على أن الممارسات والمناقصات المحدودة تشترط توجيه الدعوة لـ <strong>3 شركات على الأقل</strong> من المقيدين بسجل الموردين أو المقاولين لضمان صحة المنافسة وتجنب بطلان الإجراءات.
                         </p>
                       </div>
                     </div>
                   ) : (
-                    <div className="p-4 bg-emerald-50 border-2 border-emerald-300 rounded-2xl text-emerald-900 text-xs flex items-center gap-3">
+                    <div className="p-4 bg-emerald-50 border-2 border-emerald-300 rounded-lg text-emerald-900 text-xs flex items-center gap-3">
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                       <div>
-                        <span className="font-black text-sm">النصاب القانوني مستوفٍ ومكتمل ({invitedVendors.length} شركات مدعوة):</span>
+                        <span className="font-bold text-sm">النصاب القانوني مستوفٍ ومكتمل ({invitedVendors.length} شركات مدعوة):</span>
                         <p className="text-[11px] text-emerald-800 mt-0.5">
                           تم توجيه الدعوة لعدد قانوني كافٍ يحقق المنافسة المطلوبة طبقاً لأحكام القانون.
                         </p>
@@ -1869,7 +1870,7 @@ export default function Tenders() {
                   )}
 
                   {/* Add Invited Vendor Card */}
-                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3 text-xs">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3 text-xs">
                     <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-200 pb-2">
                       <div className="font-bold text-slate-800 flex items-center gap-1.5">
                         <UserPlus className="w-4 h-4 text-sky-600" />
@@ -1962,7 +1963,7 @@ export default function Tenders() {
                   </div>
 
                   {/* Invited Vendors Table */}
-                  <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                  <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
                     <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                       <span className="font-bold text-xs text-slate-800">الشركات الموجه إليها الدعوة رسمياً ({invitedVendors.length}):</span>
                     </div>
@@ -2029,7 +2030,7 @@ export default function Tenders() {
 
                     <button
                       type="submit"
-                      className="px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-black shadow-md flex items-center gap-2"
+                      className="px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-2"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>اعتماد وطرح العملية وتوليد الكراسة</span>
@@ -2045,9 +2046,9 @@ export default function Tenders() {
 
         {/* Right Column: Live Sticky Calculation Engine for Booklet */}
         <div className="space-y-4">
-          <div className="bg-slate-900 text-white p-5 rounded-3xl shadow-xl border border-slate-800 space-y-4 sticky top-6">
+          <div className="bg-slate-900 text-white p-5 rounded-lg shadow-md border border-slate-800 space-y-4 sticky top-6">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-black text-sm text-sky-400 flex items-center gap-2">
+              <h3 className="font-bold text-sm text-sky-400 flex items-center gap-2">
                 <Calculator className="w-4 h-4" />
                 <span>محرك تشميل وتسعير كراسة الشروط</span>
               </h3>
@@ -2097,17 +2098,17 @@ export default function Tenders() {
               </div>
             </div>
 
-            <div className="bg-gradient-to-r from-sky-950 to-slate-900 p-4 rounded-2xl border border-sky-800 text-center">
+            <div className="bg-[#0f2942] p-4 rounded-lg border border-sky-800 text-center">
               <div className="text-[11px] text-sky-300 font-bold mb-1">
                 ثمن الكراسة الشامل للمورد (النهائي):
               </div>
-              <div className="text-2xl font-black font-mono text-white">
+              <div className="text-2xl font-bold font-mono text-white">
                 {bookletCalc.finalPrice} جنيهاً
               </div>
             </div>
 
             {/* Quick Summary of Current Tender */}
-            <div className="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700 space-y-2 text-[11px]">
+            <div className="bg-slate-800/80 p-3.5 rounded-lg border border-slate-700 space-y-2 text-[11px]">
               <div className="font-bold text-slate-300 border-b border-slate-700 pb-1 flex items-center justify-between">
                 <span>ملخص العملية المعدة:</span>
                 <span className="text-emerald-400 font-mono">{items.length} بنود</span>
@@ -2138,7 +2139,7 @@ export default function Tenders() {
             <button
               type="button"
               onClick={handleSubmitTender}
-              className="w-full py-3 bg-sky-600 hover:bg-sky-500 text-white rounded-2xl font-black text-xs shadow-lg shadow-sky-600/30 transition-all flex items-center justify-center gap-2"
+              className="w-full py-3 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-bold text-xs shadow-lg shadow-sky-600/30 transition-all flex items-center justify-center gap-2"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>اعتماد وطرح العملية فوراً</span>
@@ -2149,10 +2150,10 @@ export default function Tenders() {
       </div>
 
       {/* Existing Tenders Table with Booklet Document Column & Invited Vendors Count */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h3 className="font-black text-slate-800 text-base">سجل العمليات المطروحة ومستندات كراسة الشروط</h3>
+            <h3 className="font-bold text-slate-800 text-base">سجل العمليات المطروحة ومستندات كراسة الشروط</h3>
           </div>
           <span className="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
             {tenders.length} عملية مطروحة
@@ -2293,14 +2294,14 @@ export default function Tenders() {
       {/* MODAL 1: OFFICIAL PRINTABLE / EXPORTABLE BOOKLET DOCUMENT                 */}
       {/* ========================================================================= */}
       {selectedTenderForBooklet && (
-        <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-4xl w-full p-6 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto animate-fadeIn">
+        <div className="fixed inset-0 z-50 bg-slate-900/80 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-lg max-w-4xl w-full p-6 shadow-lg space-y-6 max-h-[90vh] overflow-y-auto animate-fadeIn">
             
             {/* Modal Header with Action Buttons */}
             <div className="flex items-center justify-between border-b pb-4 no-print">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-sky-700" />
-                <h3 className="font-black text-slate-800 text-base">
+                <h3 className="font-bold text-slate-800 text-base">
                   مستند كراسة الشروط والمواصفات الرسمية — عملية: {selectedTenderForBooklet.TenderNumber}
                 </h3>
               </div>
@@ -2335,7 +2336,7 @@ export default function Tenders() {
             </div>
 
             {/* The Actual Official Document Content */}
-            <div id="official-booklet-document" className="p-8 border-2 border-slate-300 rounded-2xl bg-white text-slate-900 space-y-6 font-serif">
+            <div id="official-booklet-document" className="p-8 border-2 border-slate-300 rounded-lg bg-white text-slate-900 space-y-6 font-serif">
               {/* Official Header */}
               <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between text-xs font-bold text-center">
                 <div className="text-right space-y-1">
@@ -2346,8 +2347,8 @@ export default function Tenders() {
                 </div>
 
                 <div className="text-center space-y-1">
-                  <div className="text-sm font-black">كراسة الشروط والمواصفات العامة والخاصة</div>
-                  <div className="text-base font-black text-sky-900 font-mono">عملية رقم: {selectedTenderForBooklet.TenderNumber}</div>
+                  <div className="text-sm font-bold">كراسة الشروط والمواصفات العامة والخاصة</div>
+                  <div className="text-base font-bold text-sky-900 font-mono">عملية رقم: {selectedTenderForBooklet.TenderNumber}</div>
                   <div className="text-[11px] text-slate-600">العام المالي: {selectedTenderForBooklet.FiscalYear}</div>
                 </div>
 
@@ -2374,8 +2375,8 @@ export default function Tenders() {
               <div className="p-3.5 bg-sky-50/70 border border-sky-200 rounded-xl space-y-2 text-xs">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-1.5 font-bold text-slate-900">
-                    <span className="font-black">نظام التقييم والبت الفني المعتمد:</span>
-                    <span className="bg-white px-2.5 py-0.5 rounded-md border border-sky-300 text-slate-800 font-black">
+                    <span className="font-bold">نظام التقييم والبت الفني المعتمد:</span>
+                    <span className="bg-white px-2.5 py-0.5 rounded-md border border-sky-300 text-slate-800 font-bold">
                       {selectedTenderForBooklet.EvaluationMethod === 'نظام نقاط'
                         ? `نظام النقاط الفنية (درجات ومعايير) — الحد الأدنى لاجتياز التقييم الفني: ${selectedTenderForBooklet.PassingScoreDecimal || 70} درجة من 100`
                         : 'تقرير فني (مطابق أو غير مطابق للشروط والمواصفات)'}
@@ -2383,7 +2384,7 @@ export default function Tenders() {
                   </div>
                   <div className="text-slate-700">
                     <span className="font-bold">موقف التجزئة والترسية: </span>
-                    <span className="font-black text-emerald-800">
+                    <span className="font-bold text-emerald-800">
                       {selectedTenderForBooklet.AllowSplitAwarding
                         ? 'تقبل التجزئة والترسية لكل بند لمورد مختلف'
                         : 'صفقة واحدة لا تقبل التجزئة'}
@@ -2402,7 +2403,7 @@ export default function Tenders() {
               {tenderInvitedForBooklet.length > 0 && (
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center justify-between border-b pb-1">
-                    <h4 className="font-black text-sm">قائمة الموردين / المقاولين الموجه إليهم الدعوة (العمليات المحدودة)</h4>
+                    <h4 className="font-bold text-sm">قائمة الموردين / المقاولين الموجه إليهم الدعوة (العمليات المحدودة)</h4>
                     <span className="font-bold text-sky-900 text-[11px]">
                       النصاب القانوني: {tenderInvitedForBooklet.length} شركات موجه إليها الدعوة طبقاً للمادتين 18 و 19 من القانون 182 لسنة 2018
                     </span>
@@ -2435,7 +2436,7 @@ export default function Tenders() {
               {/* Bill of Quantities / Items Table with DETAILED RUBRIC */}
               {tenderItemsForBooklet.length > 0 && (
                 <div className="space-y-3 text-xs">
-                  <h4 className="font-black text-sm border-b pb-1">جدول المواصفات والبنود ومعايير ودرجات التقييم الفني</h4>
+                  <h4 className="font-bold text-sm border-b pb-1">جدول المواصفات والبنود ومعايير ودرجات التقييم الفني</h4>
                   <table className="w-full text-right border border-slate-300">
                     <thead className="bg-slate-100">
                       <tr>
@@ -2515,7 +2516,7 @@ export default function Tenders() {
 
               {/* Pricing Breakdown Schedule */}
               <div className="space-y-2 text-xs">
-                <h4 className="font-black text-sm border-b pb-1">جدول تشميل وتسعير كراسة الشروط والرسوم القانونية</h4>
+                <h4 className="font-bold text-sm border-b pb-1">جدول تشميل وتسعير كراسة الشروط والرسوم القانونية</h4>
                 <table className="w-full text-right border border-slate-300">
                   <thead className="bg-slate-100">
                     <tr>
@@ -2534,7 +2535,7 @@ export default function Tenders() {
                       <td className="p-2 border font-mono">{(selectedTenderForBooklet.BaseBookletPrice * 0.2).toFixed(2)} ج.م</td>
                       <td className="p-2 border font-mono">{(selectedTenderForBooklet.BaseBookletPrice * 0.14).toFixed(2)} ج.م</td>
                       <td className="p-2 border font-mono">20.00 ج.م</td>
-                      <td className="p-2 border font-mono font-black text-emerald-800">{selectedTenderForBooklet.CalculatedBookletPrice} ج.م</td>
+                      <td className="p-2 border font-mono font-bold text-emerald-800">{selectedTenderForBooklet.CalculatedBookletPrice} ج.م</td>
                     </tr>
                   </tbody>
                 </table>
@@ -2542,7 +2543,7 @@ export default function Tenders() {
 
               {/* Legal & General Terms */}
               <div className="space-y-2 text-xs leading-relaxed text-justify">
-                <h4 className="font-black text-sm border-b pb-1">الشروط والأحكام العامة والخاصة المنظمة للعملية</h4>
+                <h4 className="font-bold text-sm border-b pb-1">الشروط والأحكام العامة والخاصة المنظمة للعملية</h4>
                 <ol className="list-decimal list-inside space-y-1 text-slate-700">
                   <li>تخضع هذه العملية لأحكام القانون رقم 182 لسنة 2018 ولائحته التنفيذية وتعديلاتهما.</li>
                   <li>يتم تقديم العطاءات داخل مظروفين مغلقين (أحدهما فني والآخر مالي) أو طبقاً لما هو موضح بأصل الطرح.</li>
@@ -2576,10 +2577,10 @@ export default function Tenders() {
       {/* MODAL 2: UPLOAD BOOKLET FILE FOR EXISTING TENDER                          */}
       {/* ========================================================================= */}
       {uploadModalTender && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200 animate-fadeIn">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg max-w-md w-full p-6 shadow-lg space-y-4 border border-slate-200 animate-fadeIn">
             <div className="flex items-center justify-between pb-3 border-b">
-              <div className="flex items-center gap-2 font-black text-slate-800 text-sm">
+              <div className="flex items-center gap-2 font-bold text-slate-800 text-sm">
                 <Upload className="w-4 h-4 text-sky-600" />
                 <span>إرفاق مستند كراسة الشروط للعملية #{uploadModalTender.TenderNumber}</span>
               </div>
@@ -2588,7 +2589,7 @@ export default function Tenders() {
               </button>
             </div>
 
-            <div className="p-4 bg-slate-50 border-2 border-dashed border-sky-300 rounded-2xl text-center space-y-3">
+            <div className="p-4 bg-slate-50 border-2 border-dashed border-sky-300 rounded-lg text-center space-y-3">
               <input
                 type="file"
                 accept=".pdf,.doc,.docx"

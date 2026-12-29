@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   FolderArchive,
@@ -98,8 +98,8 @@ function DeliveryFormPrint({ dist, delivery, onClose }) {
   const docList = Object.entries(docs).filter(([, v]) => v).map(([, v]) => v);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 no-print-overlay">
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 no-print-overlay">
+      <div className="bg-white rounded-lg max-w-2xl w-full shadow-lg border overflow-hidden">
         {/* Toolbar */}
         <div className="flex items-center justify-between p-4 border-b bg-slate-50 no-print">
           <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -346,7 +346,7 @@ export default function SubFileDistribution() {
           VIEW: ISSUE NEW DISTRIBUTION
       ══════════════════════════════════════════════════════════════════════ */}
       {view === 'issue' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+        <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-6">
           <h3 className="font-bold text-slate-800 text-base flex items-center gap-2 border-b pb-3">
             <Send className="w-5 h-5 text-sky-600" />
             إصدار ملف فرعي جديد وتوزيعه على الإدارات
@@ -423,7 +423,7 @@ export default function SubFileDistribution() {
             <button
               onClick={handleIssue}
               disabled={!selectedTenderId || issuing}
-              className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 text-white rounded-xl font-bold text-sm shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
+              className="flex items-center gap-2 px-6 py-2.5 bg-[#0f2942] hover:bg-[#173b5c] text-white rounded-md font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
             >
               {issuing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               {issuing ? 'جاري الإصدار...' : 'إصدار وتوزيع الملفات الفرعية'}
@@ -439,7 +439,7 @@ export default function SubFileDistribution() {
         <div className="space-y-5">
 
           {/* Back + Status Bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
             <div className="flex items-center gap-3">
               <button onClick={() => setView('list')} className="text-xs text-sky-600 hover:text-sky-800 font-bold flex items-center gap-1">
                 ← رجوع للقائمة
@@ -466,7 +466,7 @@ export default function SubFileDistribution() {
             <div className="lg:col-span-2 space-y-5">
 
               {/* Documents Package Card */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+              <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
                 <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2 mb-4 pb-3 border-b">
                   <PackageCheck className="w-4 h-4 text-sky-600" />
                   حزمة المستندات الرقمية المُجمَّعة
@@ -534,7 +534,7 @@ export default function SubFileDistribution() {
               </div>
 
               {/* Delivery Forms Cards */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+              <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
                 <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2 mb-4 pb-3 border-b">
                   <FileText className="w-4 h-4 text-sky-600" />
                   نماذج التسليم للإدارات المختصة
@@ -582,7 +582,7 @@ export default function SubFileDistribution() {
             <div className="space-y-5">
 
               {/* Operation Overview */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+              <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
                 <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2 mb-4 pb-3 border-b">
                   <Hash className="w-4 h-4 text-sky-600" /> بيانات العملية
                 </h4>
@@ -605,7 +605,7 @@ export default function SubFileDistribution() {
               </div>
 
               {/* Notifications */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+              <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
                 <button
                   className="w-full flex items-center justify-between"
                   onClick={() => setExpandedNotif(!expandedNotif)}
@@ -664,7 +664,7 @@ export default function SubFileDistribution() {
           VIEW: LIST
       ══════════════════════════════════════════════════════════════════════ */}
       {view === 'list' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
           {/* Search */}
           <div className="p-4 border-b border-slate-100 flex items-center gap-3">
             <div className="relative flex-1 max-w-md">
@@ -764,8 +764,8 @@ export default function SubFileDistribution() {
 
       {/* ── Attachment Modal ── */}
       {showAttachModal && currentDist && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-lg border space-y-4">
             <h3 className="text-base font-bold text-slate-800 border-b pb-3 flex items-center gap-2">
               <Plus className="w-5 h-5 text-amber-600" />
               إضافة مرفق استكمال للملف الفرعي
